@@ -105,6 +105,7 @@ describe('odd input does not stall the splitter', () => {
   it.each([
     ['spaces after function', `function${' '.repeat(100_000)}`],
     ['spaces after an assignment', `let $=${' '.repeat(100_000)}`],
+    ['one endless function word', 'function$'.repeat(60_000)],
     ['one endless class name', `class ${'$'.repeat(100_000)}`],
   ])('%s', (_, source) => {
     const start = performance.now();

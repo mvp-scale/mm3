@@ -14589,7 +14589,7 @@ function endsCleanly(masked, end) {
 }
 var DECLARATIONS = [
   // function name(  · export function · export default async function* name(
-  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*(?:\*\s*)?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>\s*)?\(/gu,
+  /(?<![\w$])(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*(?:\*\s*)?(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>\s*)?\(/gu,
   // const name = async (…) =>  · const name = function(  · const name: T = x =>
   /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>\s*)?\(|[A-Za-z_$][\w$]*\s*=>)/gu,
   // export default function (  (anonymous)
