@@ -100,3 +100,15 @@ describe('splitCalls', () => {
     expect(elapsed).toBeLessThan(1000);
   });
 });
+
+describe('odd input does not stall the splitter', () => {
+  it.each([
+    ['spaces after function', `function${' '.repeat(100_000)}`],
+    ['spaces after an assignment', `let $=${' '.repeat(100_000)}`],
+    ['one endless class name', `class ${'$'.repeat(100_000)}`],
+  ])('%s', (_, source) => {
+    const start = performance.now();
+    splitFunctions(source);
+    expect(performance.now() - start).toBeLessThan(3000); // the old patterns took 10 s and more
+  });
+});

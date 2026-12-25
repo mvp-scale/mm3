@@ -146,10 +146,12 @@ function resolveBaseURL(env: Env, baseDefault: string, fileConfig?: JevFileConfi
     throw new JevConfigError(`✖ ${name}: "${raw}" is not a valid URL → use an https URL, e.g. https://api.example.com`, 2);
   }
   const local = LOCAL_HOSTS.has(url.hostname);
-  if (fromEnv === undefined && !local && raw.replace(/\/+$/, '') !== baseDefault) {
+  let bare = raw;
+  while (bare.endsWith('/')) bare = bare.slice(0, -1);
+  if (fromEnv === undefined && !local && bare !== baseDefault) {
     throw new JevConfigError(`✖ config.baseURL: "${raw}" in .mm3/config.yaml is not this machine → remove it there; to use that host, set TYPESAFE_BASE_URL in your environment`, 2);
   }
-  if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) return raw.replace(/\/+$/, '');
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) return bare;
   throw new JevConfigError(
     `✖ ${name}: "${raw}" is ${url.protocol.replace(':', '')}, not https → use https, or http only for localhost/127.0.0.1/[::1]`,
     2,

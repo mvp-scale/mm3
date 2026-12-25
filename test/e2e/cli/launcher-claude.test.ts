@@ -54,7 +54,12 @@ describe.skipIf(skip !== undefined)(`launcher with real Claude Code and the real
     // Claude Code neither starts nor health-checks a server in a folder nobody has trusted, and `mcp list` shows no trust dialog:
     // trust the temp project by hand, in the isolated config only (https://code.claude.com/docs/en/permissions).
     const cfgFile = path.join(env.CLAUDE_CONFIG_DIR, '.claude.json');
-    const cfg = (existsSync(cfgFile) ? JSON.parse(readFileSync(cfgFile, 'utf8')) : {}) as { projects?: Record<string, object> };
+    let cfg: { projects?: Record<string, object> } = {};
+    try {
+      cfg = JSON.parse(readFileSync(cfgFile, 'utf8')) as typeof cfg;
+    } catch {
+      // not written yet: start from an empty one
+    }
     const trustKey = realpathSync(proj);
     cfg.projects = { ...cfg.projects, [trustKey]: { ...cfg.projects?.[trustKey], hasTrustDialogAccepted: true } };
     writeFileSync(cfgFile, JSON.stringify(cfg));

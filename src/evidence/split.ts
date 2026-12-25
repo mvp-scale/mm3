@@ -316,14 +316,14 @@ function endsCleanly(masked: string, end: number): boolean {
 
 const DECLARATIONS: RegExp[] = [
   // function name(  · export function · export default async function* name(
-  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?\s*\(/gu,
+  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*(?:\*\s*)?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>\s*)?\(/gu,
   // const name = async (…) =>  · const name = function(  · const name: T = x =>
-  /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>)?\s*\(|[A-Za-z_$][\w$]*\s*=>)/gu,
+  /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>\s*)?\(|[A-Za-z_$][\w$]*\s*=>)/gu,
   // export default function (  (anonymous)
-  /export\s+default\s+(?:async\s+)?function\s*\*?\s*()\(/gu,
+  /export\s+default\s+(?:async\s+)?function\s*(?:\*\s*)?()\(/gu,
 ];
 
-const METHOD = /^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*\(/gmu;
+const METHOD = /^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?\(/gmu;
 /** A class field holding a function: `name = (…) =>`, `name = async x =>`, `name = function (…)`. */
 const FIELD = /^[ \t]*(?:(?:public|private|protected|static|readonly|override)\s+)*([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}\n]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?=\(|<|[A-Za-z_$][\w$]*\s*=>|function\b)/gmu;
 
@@ -379,8 +379,8 @@ const moduleUnit = (src: string): Unit => ({ name: '(module)', start: 1, end: li
 /** Masked code with interface bodies, type aliases and variable annotations blanked: their arrows and signatures are not functions. */
 function withoutTypes(masked: string): string {
   const spans: Array<[number, number]> = [];
-  for (const hit of masked.matchAll(/(?<![\w$.])interface\s+[A-Za-z_$][\w$]*[^{;=()]*\{/gu)) spans.push([hit.index, matching(masked, hit.index + hit[0].length - 1) + 1]);
-  for (const hit of masked.matchAll(/(?<![\w$.])type\s+[A-Za-z_$][\w$]*\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*=(?![=>])/gu)) spans.push([hit.index, typeEnd(masked, hit.index + hit[0].length)]);
+  for (const hit of masked.matchAll(/(?<![\w$.])interface\s+[A-Za-z_$][\w$]*(?![\w$])[^{;=()]*\{/gu)) spans.push([hit.index, matching(masked, hit.index + hit[0].length - 1) + 1]);
+  for (const hit of masked.matchAll(/(?<![\w$.])type\s+[A-Za-z_$][\w$]*\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?=(?![=>])/gu)) spans.push([hit.index, typeEnd(masked, hit.index + hit[0].length)]);
   for (const hit of masked.matchAll(/(?<![\w$.])(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*:/gu)) spans.push([hit.index + hit[0].length, typeEnd(masked, hit.index + hit[0].length)]);
   const out = masked.split('');
   for (const [a, b] of spans) for (let k = a; k < b; k++) if (out[k] !== '\n') out[k] = ' ';
@@ -439,8 +439,8 @@ function findFunctions(src: string): Unit[] | null {
       add(hit[1] || 'default', at, end);
     }
   }
-  for (const fn of masked.matchAll(/(?<![\w$.])function\b\s*\*?\s*[A-Za-z_$][\w$]*\s*(?=[<(])/gu)) if (!declared.has(fn.index)) lost = true;
-  for (const cls of masked.matchAll(/(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)[^{]*\{/gu)) {
+  for (const fn of masked.matchAll(/(?<![\w$.])function\b\s*(?:\*\s*)?[A-Za-z_$][\w$]*\s*(?=[<(])/gu)) if (!declared.has(fn.index)) lost = true;
+  for (const cls of masked.matchAll(/(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)(?![\w$])[^{]*\{/gu)) {
     if (depth[cls.index] !== 0) continue;
     const open = cls.index + cls[0].length - 1;
     const close = matching(masked, open);

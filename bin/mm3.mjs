@@ -9890,10 +9890,12 @@ function resolveBaseURL(env, baseDefault, fileConfig) {
     throw new JevConfigError(`\u2716 ${name}: "${raw}" is not a valid URL \u2192 use an https URL, e.g. https://api.example.com`, 2);
   }
   const local = LOCAL_HOSTS.has(url.hostname);
-  if (fromEnv === void 0 && !local && raw.replace(/\/+$/, "") !== baseDefault) {
+  let bare2 = raw;
+  while (bare2.endsWith("/")) bare2 = bare2.slice(0, -1);
+  if (fromEnv === void 0 && !local && bare2 !== baseDefault) {
     throw new JevConfigError(`\u2716 config.baseURL: "${raw}" in .mm3/config.yaml is not this machine \u2192 remove it there; to use that host, set TYPESAFE_BASE_URL in your environment`, 2);
   }
-  if (url.protocol === "https:" || url.protocol === "http:" && local) return raw.replace(/\/+$/, "");
+  if (url.protocol === "https:" || url.protocol === "http:" && local) return bare2;
   throw new JevConfigError(
     `\u2716 ${name}: "${raw}" is ${url.protocol.replace(":", "")}, not https \u2192 use https, or http only for localhost/127.0.0.1/[::1]`,
     2
@@ -14587,13 +14589,13 @@ function endsCleanly(masked, end) {
 }
 var DECLARATIONS = [
   // function name(  · export function · export default async function* name(
-  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?\s*\(/gu,
+  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*(?:\*\s*)?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>\s*)?\(/gu,
   // const name = async (…) =>  · const name = function(  · const name: T = x =>
-  /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>)?\s*\(|[A-Za-z_$][\w$]*\s*=>)/gu,
+  /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>\s*)?\(|[A-Za-z_$][\w$]*\s*=>)/gu,
   // export default function (  (anonymous)
-  /export\s+default\s+(?:async\s+)?function\s*\*?\s*()\(/gu
+  /export\s+default\s+(?:async\s+)?function\s*(?:\*\s*)?()\(/gu
 ];
-var METHOD = /^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*\(/gmu;
+var METHOD = /^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?\(/gmu;
 var FIELD = /^[ \t]*(?:(?:public|private|protected|static|readonly|override)\s+)*([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}\n]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?=\(|<|[A-Za-z_$][\w$]*\s*=>|function\b)/gmu;
 function namedFunctionExprStarts(masked) {
   const starts = /* @__PURE__ */ new Set();
@@ -14633,8 +14635,8 @@ function fieldEnd(masked, from) {
 var moduleUnit = (src) => ({ name: "(module)", start: 1, end: lineAt(src, src.length), text: src });
 function withoutTypes(masked) {
   const spans = [];
-  for (const hit of masked.matchAll(/(?<![\w$.])interface\s+[A-Za-z_$][\w$]*[^{;=()]*\{/gu)) spans.push([hit.index, matching(masked, hit.index + hit[0].length - 1) + 1]);
-  for (const hit of masked.matchAll(/(?<![\w$.])type\s+[A-Za-z_$][\w$]*\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*=(?![=>])/gu)) spans.push([hit.index, typeEnd(masked, hit.index + hit[0].length)]);
+  for (const hit of masked.matchAll(/(?<![\w$.])interface\s+[A-Za-z_$][\w$]*(?![\w$])[^{;=()]*\{/gu)) spans.push([hit.index, matching(masked, hit.index + hit[0].length - 1) + 1]);
+  for (const hit of masked.matchAll(/(?<![\w$.])type\s+[A-Za-z_$][\w$]*\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?=(?![=>])/gu)) spans.push([hit.index, typeEnd(masked, hit.index + hit[0].length)]);
   for (const hit of masked.matchAll(/(?<![\w$.])(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*:/gu)) spans.push([hit.index + hit[0].length, typeEnd(masked, hit.index + hit[0].length)]);
   const out = masked.split("");
   for (const [a, b] of spans) for (let k = a; k < b; k++) if (out[k] !== "\n") out[k] = " ";
@@ -14684,8 +14686,8 @@ function findFunctions(src) {
       add(hit[1] || "default", at, end);
     }
   }
-  for (const fn of masked.matchAll(/(?<![\w$.])function\b\s*\*?\s*[A-Za-z_$][\w$]*\s*(?=[<(])/gu)) if (!declared.has(fn.index)) lost = true;
-  for (const cls of masked.matchAll(/(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)[^{]*\{/gu)) {
+  for (const fn of masked.matchAll(/(?<![\w$.])function\b\s*(?:\*\s*)?[A-Za-z_$][\w$]*\s*(?=[<(])/gu)) if (!declared.has(fn.index)) lost = true;
+  for (const cls of masked.matchAll(/(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)(?![\w$])[^{]*\{/gu)) {
     if (depth[cls.index] !== 0) continue;
     const open = cls.index + cls[0].length - 1;
     const close = matching(masked, open);
