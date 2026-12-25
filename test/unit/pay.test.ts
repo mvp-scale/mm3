@@ -32,6 +32,17 @@ const scripted = (...results: unknown[]): ClassifierPort & { calls: number } => 
   return port;
 };
 
+describe('a run that pays in two parts (replay: before, then after)', () => {
+  it('when the second part fails on its first call, what the first part spent is still recorded', async () => {
+    const { paths } = tempProject({});
+    const broken: ClassifierPort = { adapter: 'stub', model: 'stub-1', ask: async () => { throw new Error('down'); } };
+    const r = await askAll(ctxOf(paths, broken), 'replay', [call()], { paid: 2, costUsd: 0.25 });
+    expect(r.ok).toBe(false);
+    expect(loadBudget(paths).state).toMatchObject({ runs: 1, spentUsd: 0.25 });
+    expectAgree(paths);
+  });
+});
+
 describe('preflight: stops before any call or spend', () => {
   // a brand-new project (no legacy budget.json, no config.yaml) just runs on silent defaults now —
   // `created` is true only when a legacy budget.json is found and migrated into config.yaml (see budget.test.ts).

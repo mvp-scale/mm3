@@ -65,6 +65,12 @@ export function answerKey(evidence: string, q: AskedQuestion): string {
     .slice(0, 32);
 }
 
+/** A sweep item's key. Marked apart from the keys used before 0.1.6: those sweeps could send a file blank and still save an
+ *  answer under the full file's key, and nothing in the record says which, so none of them is reused. */
+export function sweepKey(evidence: string, q: AskedQuestion): string {
+  return answerKey(`sent whole\n${evidence}`, q);
+}
+
 /** The evidence of a one-subject run: its code files, in path order. */
 export function subjectEvidence(files: Record<string, string>): string {
   return JSON.stringify(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

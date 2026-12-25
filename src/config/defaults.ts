@@ -4,6 +4,7 @@
  * sparse overrides on top of this; `config/validate.ts` checks a raw override object shape-by-shape against
  * it. Nothing here reads a file or an env var — this module is pure data plus the types that describe it.
  */
+import { JEV_MODELS } from '../classifier/typesafe/models.ts';
 
 /** Where an effective value actually came from — `mm3 config` shows this per key. */
 export type ConfigSource = 'default' | 'config' | 'env';
@@ -90,7 +91,7 @@ function deepFreeze<T>(value: T): T {
 export const DEFAULT_CONFIG: Mm3Config = deepFreeze({
   budget: { usd: 5, runs: 500, per: 'total', warnAt: 0.8 },
   pricing: {
-    'jev-1.13.0': { inputPerMTok: 42 / 1_000 }, // $42/Btok = $0.042/Mtok (docs.typesafe.ai/models.md) — see answers.ts
+    ...Object.fromEntries(JEV_MODELS.map((m) => [m.id, { inputPerMTok: m.inputPerMTok }])),
   },
   timeoutMs: 20_000,
   retries: 2,

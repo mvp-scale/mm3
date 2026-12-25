@@ -15,6 +15,7 @@ import path from 'node:path';
 import { DEFAULT_CONFIG } from '../config/defaults.ts';
 import { redact } from '../ledger/redact.ts';
 import { isOutside } from './paths.ts';
+import { isBinary } from '../util/text.ts';
 
 export const EVIDENCE_LIMITS = { perFileChars: DEFAULT_CONFIG.evidence.perItemChars, totalChars: DEFAULT_CONFIG.evidence.totalChars } as const;
 
@@ -99,6 +100,10 @@ export function readCodeEvidence(root: string, where: readonly string[], opts: R
       continue;
     } finally {
       if (fd !== undefined) closeSync(fd);
+    }
+    if (isBinary(text)) {
+      errors.push(`✖ mak.where: "${rawPath}" is not text (a picture or another binary file) → name source files; MM3 can't read pictures yet`);
+      continue;
     }
     const shown = `${rel.split(path.sep).join('/')}${lines ? `:${lines}` : ''}`;
     let body = redact(range ? text.split('\n').slice(range.start - 1, range.end).join('\n') : text);

@@ -2,7 +2,17 @@
 
 Newest first. Each entry says what you can now do, and the number is the pull request that shipped it. Releases are tagged; the top section is what the `nightly` build on npm already has.
 
-## Unreleased: 0.1.5, on the nightly build
+## Unreleased: 0.1.6, on the nightly build
+
+- **This is breaking for saved answers.** MM3 now uses Jev 1.16. Answers are kept per version, so each project's first run after the update asks again (a fraction of a cent). To stay on the old version, set `model: jev-1.13.0` in `.mm3/config.yaml`.
+- **Fixed: large sweeps judged files they never sent.** Past 60,000 characters of code, a `scan`, `drill` or `loop` sent the remaining files blank and still graded them, with no warning. They are now sent in more calls, and a file cut to the per-file limit is named in the notes. Re-run past sweeps that read a lot of code.
+- **Fixed: a picture or other binary file was read as text**, sent as garbage and graded. Named in `where:` it now stops the request; a sweep skips it and says so.
+- **Fixed: `view` ignored a version pinned in `config.yaml`.**
+- **Fixed: a project's own `pricing:` was shown but not used** for cost estimates, so a dollar cap could not hold for a model MM3 has no price for.
+- **Fixed: a `replay` that failed halfway lost track of what it had already spent.**
+- **`npm run jev` checks and tests a new Jev version** (published versions and prices for free; a side-by-side trial for a few cents).
+
+## v0.1.5, 2026-10-09
 
 - **Gemini CLI installs MM3 as an extension, and the README shows one short install for any agent.** `gemini extensions install` registers the server and the skills; the README leads with the two install blocks and a picture of the agents we tested. (#45)
 - **A readiness check for the agents MM3 supports.** `npm run readiness` installs MM3 through each agent's own commands on a clean Ubuntu, across six Node states (none to 24) with and without the standalone failover, and records one row per cell in `test/readiness/ledger.jsonl`; `-- --report` prints the table. First run: 10 agents, 144 cells, 97 installed and listed. (#44)

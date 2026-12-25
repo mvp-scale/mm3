@@ -5,7 +5,8 @@ import { selectProvider } from '../../src/classifier/select.ts';
 import { createTypesafeAdapter } from '../../src/classifier/typesafe/adapter.ts';
 import { loadCassette, replay } from './cassette.ts';
 
-const env = { TYPESAFE_API_KEY: 'k-test' };
+// The cassettes recorded 1.13.0's answers, so these tests ask for that version whatever MM3 pins today.
+const env = { TYPESAFE_API_KEY: 'k-test', JEV_MODEL: 'jev-1.13.0' };
 
 describe('TypeSafe adapter', () => {
   it('one ask is ONE POST: yes/no as noul, a scale as score, a choice as choice', async () => {

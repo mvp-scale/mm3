@@ -14,7 +14,7 @@
 import { SWEEP_ITEM_CAP } from '../contract/types.ts';
 import type { Answer, Request, Verb } from '../contract/types.ts';
 import { expand, type ExpandOptions, type Item } from '../contract/layers.ts';
-import { answerKey, goalQuestion, itemQuestions, itemsState, type AskedQuestion } from '../contract/translate.ts';
+import { goalQuestion, ITEM_LIMITS, sweepKey, itemQuestions, itemsState, type AskedQuestion } from '../contract/translate.ts';
 import type { ItemGrade, ItemStatus } from '../contract/grade.ts';
 import type { ClassifierState } from '../classifier/port.ts';
 import { DEFAULT_CONFIG, type Mm3Config } from '../config/defaults.ts';
@@ -66,8 +66,8 @@ interface SweepPlan {
   answers: Record<string, Answer>;
   /** Item questions actually placed into a call; the goal is never counted here. */
   askedQuestions: number;
-  /** One line per layer whose questions exceeded sweep.maxQuestionsPerCall and had to be split into more than
-   *  one call — empty when nothing was split. Callers fold this into their own response
+  /** One line per layer that had to be split into more than one call (too many questions, or too much code), and one per
+   *  item cut to evidence.perItemChars — empty when neither happened. Callers fold this into their own response
    *  notes (and sweepDryRun's own extraNotes) so a split is visible, not silent. */
   splitNotes: string[];
 }
@@ -102,11 +102,27 @@ function groupByLayer(items: readonly Item[]): Map<string, Item[]> {
   return out;
 }
 
-/** Splits `arr` into chunks of at most `size` (size <= 0 means "no limit": one chunk). */
-function chunk<T>(arr: readonly T[], size: number): T[][] {
-  if (size <= 0 || arr.length <= size) return [[...arr]];
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+/** One layer's questions, cut into calls so that no call goes over the question limit or the evidence limit: an item that
+ *  would not fit starts a new call, so every item asked about is really sent. (An item on its own always fits:
+ *  perItemChars is never larger than totalChars.) */
+function splitCalls(questions: readonly AskedQuestion[], items: readonly Item[], maxQuestions: number, limits: Pick<Mm3Config['evidence'], 'perItemChars' | 'totalChars'>): AskedQuestion[][] {
+  const size = new Map(items.map((it) => [it.id, Math.min(redact(it.text).length, limits.perItemChars)]));
+  const out: AskedQuestion[][] = [[]];
+  let inCall = new Set<string>();
+  let chars = 0;
+  for (const q of questions) {
+    const adds = q.item === undefined || inCall.has(q.item) ? 0 : size.get(q.item)!;
+    if ((maxQuestions > 0 && out.at(-1)!.length >= maxQuestions) || (inCall.size > 0 && chars + adds > limits.totalChars)) {
+      out.push([]);
+      inCall = new Set();
+      chars = 0;
+    }
+    out.at(-1)!.push(q);
+    if (q.item !== undefined && !inCall.has(q.item)) {
+      inCall.add(q.item);
+      chars += size.get(q.item)!;
+    }
+  }
   return out;
 }
 
@@ -135,7 +151,7 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
   const allKeys: string[] = [];
   for (const layer of request.mak.layers) {
     for (const item of itemsByLayer.get(layer.name) ?? []) {
-      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: answerKey(item.text, q) }));
+      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: sweepKey(item.text, q) }));
       asksByItem.set(item.id, asks);
       for (const a of asks) allKeys.push(a.key);
     }
@@ -207,7 +223,7 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
   // skipped) — nothing new to invalidate the goal against, so it keys the same as an empty sweep always did.
   const resolvedItems = work.flatMap((w) => w.resolvedItems).sort((a, b) => a.id.localeCompare(b.id));
   const resolvedText = resolvedItems.map((it) => it.text).join('\n');
-  const goalKey = answerKey(resolvedText, goalQ);
+  const goalKey = sweepKey(resolvedText, goalQ);
   // A second, separate ledger READ (never a paid provider call — this doesn't touch the "one call per layer"
   // rule) now that the key is finally known; readOnly matches the item lookup above.
   const goalReused = lookupAnswers(paths, who, [goalKey], { readOnly: dryRun, reuse: reuseLimits });
@@ -227,24 +243,27 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
     }
   }
 
-  // a layer's questions past sweep.maxQuestionsPerCall split into several calls, each with
+  // a layer's questions past sweep.maxQuestionsPerCall, or its items past evidence.totalChars, split into several calls, each with
   // only the evidence its own chunk's questions actually reference (never the whole layer's items repeated in
   // every chunk) — chunk 0 still carries the goal, since callQuestions always puts it first when present.
   const splitNotes: string[] = [];
   const planned: PlannedLayer[] = work.map(({ layer, callItems, callQuestions, itemIds, skipped }) => {
     if (!callQuestions.length) return { layer, call: null, extraCalls: [], itemIds, skipped };
     const hasGoal = callQuestions[0] === goalQ;
-    const chunks = chunk(callQuestions, maxQuestionsPerCall);
+    const evidenceLimits = limits.evidence ?? ITEM_LIMITS;
+    const chunks = splitCalls(callQuestions, callItems, maxQuestionsPerCall, evidenceLimits);
     if (chunks.length > 1) {
-      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over sweep.maxQuestionsPerCall: ${maxQuestionsPerCall})`);
+      const why = callQuestions.length > maxQuestionsPerCall ? `sweep.maxQuestionsPerCall: ${maxQuestionsPerCall}` : `evidence.totalChars: ${evidenceLimits.totalChars}`;
+      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over ${why})${hasGoal ? '; the goal was judged on the first call\'s code only' : ''}`);
     }
+    const cut: string[] = [];
     const calls = chunks.map((qs, i) => {
-      const notes: string[] = []; // truncation notes from itemsState: not surfaced by this engine (SweepPlan carries none)
       const wanted = new Set(qs.map((q) => q.item).filter((id): id is string => id !== undefined));
       const chunkItems = wanted.size ? callItems.filter((it) => wanted.has(it.id)) : callItems;
-      const state: ClassifierState = { ...(i === 0 && hasGoal ? { goal: redact(request.mak.goal) } : {}), items: itemsState(chunkItems, notes, limits.evidence) };
+      const state: ClassifierState = { ...(i === 0 && hasGoal ? { goal: redact(request.mak.goal) } : {}), items: itemsState(chunkItems, cut, evidenceLimits) };
       return { state, questions: qs };
     });
+    splitNotes.push(...new Set(cut)); // an item over evidence.perItemChars: the answer rests on its first part, so say so
     return { layer, call: calls[0]!, extraCalls: calls.slice(1), itemIds, skipped };
   });
 
@@ -275,6 +294,7 @@ export async function runSweep(
   ctx: VerbContext,
   verb: Verb,
   plan: SweepPlan,
+  earlier?: { paid: number; costUsd: number | undefined },
 ): Promise<Step<{ answers: Record<string, Answer>; costUsd: number | undefined; costEstimated: boolean; telemetry: TelemetryEntry[]; statusOf: (id: string) => ItemStatus }>> {
   const skippedIds = new Set(plan.planned.flatMap((p) => p.skipped));
   const askedIds = new Set(plan.planned.flatMap((p) => p.itemIds));
@@ -293,7 +313,7 @@ export async function runSweep(
   const calls = plannedCalls(plan);
   if (calls.length === 0) return { ok: true, value: { answers: plan.answers, costUsd: 0, costEstimated: false, telemetry: [], statusOf } };
 
-  const asked = await askAll(ctx, verb, calls);
+  const asked = await askAll(ctx, verb, calls, earlier);
   if (!asked.ok) return asked;
   return {
     ok: true,

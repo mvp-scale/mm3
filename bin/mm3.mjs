@@ -7378,7 +7378,7 @@ import { parseArgs } from "node:util";
 // package.json
 var package_default = {
   name: "@mvpscale/mm3",
-  version: "0.1.5",
+  version: "0.1.6",
   description: "MM3, make and model for coding agents: MAK\xB3 uses what is proven, MDL\xB3 learns what is missing, with compact yes/no checklists, a calibrated consensus, and a log that learns where agents go wrong.",
   license: "Apache-2.0",
   type: "module",
@@ -7468,6 +7468,7 @@ var package_default = {
     "agentic:trace": "tsx scripts/agentic/trace.ts",
     "agentic:release-report": "tsx scripts/agentic/release-report.ts",
     "agentic:patterns": "tsx scripts/agentic/patterns.ts",
+    jev: "tsx scripts/jev.ts",
     "agentic:feature": "tsx scripts/agentic/trial.ts"
   },
   devDependencies: {
@@ -7488,6 +7489,14 @@ var package_default = {
 // src/budget/budget.ts
 import { existsSync as existsSync4, readFileSync as readFileSync6 } from "node:fs";
 
+// src/classifier/typesafe/models.ts
+var JEV_MODELS = [
+  { id: "jev-1.13.0", inputPerMTok: 0.042 },
+  { id: "jev-1.14.0", inputPerMTok: 0.042 },
+  { id: "jev-1.16.0", inputPerMTok: 0.042, supportedUntil: "2028-12-16" }
+];
+var PINNED_MODEL = "jev-1.16.0";
+
 // src/config/defaults.ts
 function deepFreeze(value) {
   if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
@@ -7499,8 +7508,7 @@ function deepFreeze(value) {
 var DEFAULT_CONFIG = deepFreeze({
   budget: { usd: 5, runs: 500, per: "total", warnAt: 0.8 },
   pricing: {
-    "jev-1.13.0": { inputPerMTok: 42 / 1e3 }
-    // $42/Btok = $0.042/Mtok (docs.typesafe.ai/models.md) — see answers.ts
+    ...Object.fromEntries(JEV_MODELS.map((m2) => [m2.id, { inputPerMTok: m2.inputPerMTok }]))
   },
   timeoutMs: 2e4,
   retries: 2,
@@ -8091,6 +8099,7 @@ function configOf(ctx) {
 }
 function classifierFileConfig(config) {
   return {
+    pricing: config.pricing,
     ...config.provider !== void 0 ? { provider: config.provider } : {},
     ...config.baseURL !== void 0 ? { baseURL: config.baseURL } : {},
     ...config.model !== void 0 ? { model: config.model } : {},
@@ -8803,11 +8812,11 @@ function scanRange(fd, from, to, sink, shown2, startUpto, startLineCount) {
     const got = readSync2(fd, buf, 0, want, pos);
     if (got <= 0) break;
     pos += got;
-    const chunk2 = carry.length ? Buffer.concat([carry, buf.subarray(0, got)]) : Buffer.from(buf.subarray(0, got));
+    const chunk = carry.length ? Buffer.concat([carry, buf.subarray(0, got)]) : Buffer.from(buf.subarray(0, got));
     let lineStart = 0;
-    for (let i = 0; i < chunk2.length; i++) {
-      if (chunk2[i] !== 10) continue;
-      const raw = chunk2.toString("utf8", lineStart, i);
+    for (let i = 0; i < chunk.length; i++) {
+      if (chunk[i] !== 10) continue;
+      const raw = chunk.toString("utf8", lineStart, i);
       const startByte = at;
       at += i - lineStart + 1;
       line3 += 1;
@@ -8816,7 +8825,7 @@ function scanRange(fd, from, to, sink, shown2, startUpto, startLineCount) {
       if (raw.trim() && applyLine(sink, raw, startByte, line3, shown2)) runsSeen += 1;
       lineStart = i + 1;
     }
-    carry = Buffer.from(chunk2.subarray(lineStart));
+    carry = Buffer.from(chunk.subarray(lineStart));
   }
   return { upto: at, lineCount: line3, runsSeen, lastLineStart, lastLineRaw };
 }
@@ -9727,6 +9736,7 @@ import path4 from "node:path";
 var clip = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 var CONTROL = /[\u0000-\u001f\u007f]/;
 var hasControlChars = (s) => CONTROL.test(s);
+var isBinary = (text) => text.slice(0, 8e3).includes("\0");
 
 // src/util/prng.ts
 function fnv1a(text) {
@@ -9820,7 +9830,6 @@ var JevApiError = class extends Error {
 };
 var DIRECT_BASE_URL = "https://api.typesafe.ai";
 var GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh/typesafe";
-var DEFAULT_PINNED_MODEL = "jev-1.13.0";
 var DEFAULT_GATEWAY_MODEL = "typesafe-ai/jev";
 var DEFAULT_TIMEOUT_MS = 2e4;
 var clean = (v) => {
@@ -9862,10 +9871,10 @@ function resolveBaseURL(env, baseDefault, fileConfig) {
   );
 }
 function resolveJevConfig(env = process.env, deps = {}) {
-  const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? DEFAULT_PINNED_MODEL;
+  const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? PINNED_MODEL;
   if (isFloatingModel(model)) {
     throw new JevConfigError(
-      `JEV_MODEL="${model}" floats. Pin an exact version (e.g. ${DEFAULT_PINNED_MODEL}) so scores are reproducible.`
+      `JEV_MODEL="${model}" floats. Pin an exact version (e.g. ${PINNED_MODEL}) so scores are reproducible.`
     );
   }
   const { route, apiKey, keySource } = resolveRoute(env, deps);
@@ -10326,7 +10335,7 @@ var EXAMPLES = {
   "budget.since": "2026-01-01T00:00:00Z",
   provider: "typesafe",
   baseURL: "https://api.typesafe.ai",
-  model: "jev-1.13.0",
+  model: PINNED_MODEL,
   "sweep.maxItems": 30,
   "reuse.maxAgeDays": 30,
   "reuse.maxCommits": 20
@@ -13757,6 +13766,10 @@ function toClassifierQuestion(q) {
 function answerKey(evidence, q) {
   return createHash4("sha256").update(JSON.stringify([evidence, q.kind, q.text, q.levels ?? q.options ?? null])).digest("hex").slice(0, 32);
 }
+function sweepKey(evidence, q) {
+  return answerKey(`sent whole
+${evidence}`, q);
+}
 function subjectEvidence(files) {
   return JSON.stringify(Object.entries(files).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
@@ -13855,6 +13868,10 @@ function readCodeEvidence(root, where, opts = {}) {
       continue;
     } finally {
       if (fd !== void 0) closeSync5(fd);
+    }
+    if (isBinary(text)) {
+      errors.push(`\u2716 mak.where: "${rawPath}" is not text (a picture or another binary file) \u2192 name source files; MM3 can't read pictures yet`);
+      continue;
     }
     const shown2 = `${rel.split(path18.sep).join("/")}${lines ? `:${lines}` : ""}`;
     let body = redact(range ? text.split("\n").slice(range.start - 1, range.end).join("\n") : text);
@@ -14436,6 +14453,10 @@ function readFiles(root, spec, notes, maxFiles) {
       notes.push(`${rel}: could not read, skipped`);
       continue;
     }
+    if (isBinary(text)) {
+      notes.push(`${rel}: not text (a picture or another binary file), skipped`);
+      continue;
+    }
     const lineCount = text ? text.split("\n").length : 1;
     out.push({ name: rel, text, unit: { path: rel, kind: "file", name: rel, lines: `1-${lineCount}` } });
   }
@@ -14490,6 +14511,10 @@ function readFilesAt(root, ref, spec, notes, wherePaths, maxFiles) {
     const text = readFileAtRef(repoRoot, ref, gitRel);
     if (text === void 0) {
       notes.push(`${rel}: could not read at ${ref}, skipped`);
+      continue;
+    }
+    if (isBinary(text)) {
+      notes.push(`${rel}: not text (a picture or another binary file), skipped`);
       continue;
     }
     const lineCount = text ? text.split("\n").length : 1;
@@ -14805,7 +14830,8 @@ function telemetryOf(model, identity, call, result, latencyMs) {
     ...r.costEstimated ? { costEstimated: true } : {}
   };
 }
-async function askAll(ctx, verb, calls) {
+var addCost = (a, b) => a === void 0 || b === void 0 ? void 0 : a + b;
+async function askAll(ctx, verb, calls, earlier = { paid: 0, costUsd: 0 }) {
   const answers = {};
   let costUsd = 0;
   let costEstimated = false;
@@ -14818,19 +14844,19 @@ async function askAll(ctx, verb, calls) {
     try {
       result = await ctx.provider.ask(call.questions.map(toClassifierQuestion), call.state);
     } catch (e) {
-      if (paid === 0) return fail(1, `\u2716 classifier: ${oneLine(e)} \u2192 retry later, or set MM3_PROVIDER=fake to check the request`);
-      return logFailed(ctx, verb, costUsd, `call ${i + 1} of ${calls.length}: ${oneLine(e)}`);
+      if (earlier.paid + paid === 0) return fail(1, `\u2716 classifier: ${oneLine(e)} \u2192 retry later, or set MM3_PROVIDER=fake to check the request`);
+      return logFailed(ctx, verb, addCost(earlier.costUsd, costUsd), `call ${i + 1} of ${calls.length}: ${oneLine(e)}`);
     }
     const latencyMs = Date.now() - startedAt;
     paid += 1;
     const c = usableCost(result?.costUsd);
-    costUsd = costUsd === void 0 || c === void 0 ? void 0 : costUsd + c;
+    costUsd = addCost(costUsd, c);
     if (c !== void 0 && result?.costEstimated) costEstimated = true;
     telemetry.push(telemetryOf(ctx.provider.model, identity, call, result, latencyMs));
     try {
       Object.assign(answers, readAnswers(call.questions, result));
     } catch (e) {
-      return logFailed(ctx, verb, costUsd, e.message);
+      return logFailed(ctx, verb, addCost(earlier.costUsd, costUsd), e.message);
     }
   }
   return { ok: true, value: { answers, costUsd, costEstimated, telemetry } };
@@ -15045,10 +15071,24 @@ function groupByLayer(items) {
   }
   return out;
 }
-function chunk(arr, size) {
-  if (size <= 0 || arr.length <= size) return [[...arr]];
-  const out = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+function splitCalls2(questions, items, maxQuestions, limits) {
+  const size = new Map(items.map((it) => [it.id, Math.min(redact(it.text).length, limits.perItemChars)]));
+  const out = [[]];
+  let inCall = /* @__PURE__ */ new Set();
+  let chars = 0;
+  for (const q of questions) {
+    const adds = q.item === void 0 || inCall.has(q.item) ? 0 : size.get(q.item);
+    if (maxQuestions > 0 && out.at(-1).length >= maxQuestions || inCall.size > 0 && chars + adds > limits.totalChars) {
+      out.push([]);
+      inCall = /* @__PURE__ */ new Set();
+      chars = 0;
+    }
+    out.at(-1).push(q);
+    if (q.item !== void 0 && !inCall.has(q.item)) {
+      inCall.add(q.item);
+      chars += size.get(q.item);
+    }
+  }
   return out;
 }
 function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
@@ -15061,7 +15101,7 @@ function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
   const allKeys = [];
   for (const layer of request.mak.layers) {
     for (const item of itemsByLayer.get(layer.name) ?? []) {
-      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: answerKey(item.text, q) }));
+      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: sweepKey(item.text, q) }));
       asksByItem.set(item.id, asks);
       for (const a of asks) allKeys.push(a.key);
     }
@@ -15117,7 +15157,7 @@ function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
   });
   const resolvedItems = work.flatMap((w) => w.resolvedItems).sort((a, b) => a.id.localeCompare(b.id));
   const resolvedText = resolvedItems.map((it) => it.text).join("\n");
-  const goalKey = answerKey(resolvedText, goalQ);
+  const goalKey = sweepKey(resolvedText, goalQ);
   const goalReused = lookupAnswers(paths, who, [goalKey], { readOnly: dryRun, reuse: reuseLimits });
   const goalHit = goalReused.get(goalKey);
   if (goalHit) {
@@ -15135,17 +15175,20 @@ function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
   const planned = work.map(({ layer, callItems, callQuestions, itemIds, skipped }) => {
     if (!callQuestions.length) return { layer, call: null, extraCalls: [], itemIds, skipped };
     const hasGoal = callQuestions[0] === goalQ;
-    const chunks = chunk(callQuestions, maxQuestionsPerCall);
+    const evidenceLimits = limits.evidence ?? ITEM_LIMITS;
+    const chunks = splitCalls2(callQuestions, callItems, maxQuestionsPerCall, evidenceLimits);
     if (chunks.length > 1) {
-      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over sweep.maxQuestionsPerCall: ${maxQuestionsPerCall})`);
+      const why = callQuestions.length > maxQuestionsPerCall ? `sweep.maxQuestionsPerCall: ${maxQuestionsPerCall}` : `evidence.totalChars: ${evidenceLimits.totalChars}`;
+      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over ${why})${hasGoal ? "; the goal was judged on the first call's code only" : ""}`);
     }
+    const cut = [];
     const calls = chunks.map((qs, i) => {
-      const notes = [];
       const wanted = new Set(qs.map((q) => q.item).filter((id) => id !== void 0));
       const chunkItems = wanted.size ? callItems.filter((it) => wanted.has(it.id)) : callItems;
-      const state = { ...i === 0 && hasGoal ? { goal: redact(request.mak.goal) } : {}, items: itemsState(chunkItems, notes, limits.evidence) };
+      const state = { ...i === 0 && hasGoal ? { goal: redact(request.mak.goal) } : {}, items: itemsState(chunkItems, cut, evidenceLimits) };
       return { state, questions: qs };
     });
+    splitNotes.push(...new Set(cut));
     return { layer, call: calls[0], extraCalls: calls.slice(1), itemIds, skipped };
   });
   return { layers, items, planned, keys, reusedFrom, answers, askedQuestions, splitNotes };
@@ -15159,7 +15202,7 @@ function plannedCalls(plan) {
 function plannedCallCount(plan) {
   return plannedCalls(plan).length;
 }
-async function runSweep(ctx, verb, plan) {
+async function runSweep(ctx, verb, plan, earlier) {
   const skippedIds = new Set(plan.planned.flatMap((p) => p.skipped));
   const askedIds = new Set(plan.planned.flatMap((p) => p.itemIds));
   const reusedItemIds = /* @__PURE__ */ new Set();
@@ -15175,7 +15218,7 @@ async function runSweep(ctx, verb, plan) {
   };
   const calls = plannedCalls(plan);
   if (calls.length === 0) return { ok: true, value: { answers: plan.answers, costUsd: 0, costEstimated: false, telemetry: [], statusOf } };
-  const asked2 = await askAll(ctx, verb, calls);
+  const asked2 = await askAll(ctx, verb, calls, earlier);
   if (!asked2.ok) return asked2;
   return {
     ok: true,
@@ -15510,10 +15553,9 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
   if (!pre.ok) return pre.result;
   const beforeSwept = await runSweep(ctx, "replay", beforePlan);
   if (!beforeSwept.ok) return beforeSwept.result;
-  const afterSwept = await runSweep(ctx, "replay", afterPlan);
+  const afterSwept = await runSweep(ctx, "replay", afterPlan, { paid: plannedCallCount(beforePlan), costUsd: beforeSwept.value.costUsd });
   if (!afterSwept.ok) return afterSwept.result;
-  const combineCost = (a, b) => a === void 0 || b === void 0 ? void 0 : a + b;
-  const costUsd = combineCost(beforeSwept.value.costUsd, afterSwept.value.costUsd);
+  const costUsd = addCost(beforeSwept.value.costUsd, afterSwept.value.costUsd);
   const costEstimated = beforeSwept.value.costEstimated || afterSwept.value.costEstimated;
   const calls = plannedCallCount(beforePlan) + plannedCallCount(afterPlan);
   const askedQuestions = beforePlan.askedQuestions + afterPlan.askedQuestions;
@@ -18081,7 +18123,7 @@ function runRequestMode(text, ctx) {
     const questions = [goalQuestion(request.mak.goal), ...subjectQuestions(request.mak.categories)];
     const evidenceStr = subjectEvidence(evidence.evidence.files);
     const keys = questions.map((q) => answerKey(evidenceStr, q));
-    const who = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+    const who = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(cfg) });
     const reuseLimits = cfg.reuse;
     reuse2 = exactReuse(ctx.paths, who, keys, { reuse: reuseLimits });
     if (reuse2 === void 0) reuseMiss = runsHere.length ? `code in where changed since ${runsHere.at(-1).id}` : "never asked";

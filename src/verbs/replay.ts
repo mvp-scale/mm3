@@ -26,7 +26,7 @@ import { redact } from '../ledger/redact.ts';
 import { cacheTelemetry, lookupAnswers, reusedAgeNotes, type Reusable } from '../ledger/reuse.ts';
 import { m, type Value } from '../contract/emit.ts';
 import type { Mm3Config } from '../config/defaults.ts';
-import { actorOf, askAll, createdNote, preflight, record, recordFree, splitReuse, type PlannedCall } from './pay.ts';
+import { addCost, actorOf, askAll, createdNote, preflight, record, recordFree, splitReuse, type PlannedCall } from './pay.ts';
 import { contractLimits, loadRequest, stopText } from './request.ts';
 import { commonNotes, COST_ESTIMATED_NOTE, drillNext, dryRunText, outcomeNext, regressionNext, respondText, reusedIds, sweepNext, mdlRecorded } from './respond.ts';
 import { itemRecords, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep } from './sweep.ts';
@@ -495,11 +495,10 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
 
   const beforeSwept = await runSweep(ctx, 'replay', beforePlan);
   if (!beforeSwept.ok) return beforeSwept.result;
-  const afterSwept = await runSweep(ctx, 'replay', afterPlan);
+  const afterSwept = await runSweep(ctx, 'replay', afterPlan, { paid: plannedCallCount(beforePlan), costUsd: beforeSwept.value.costUsd });
   if (!afterSwept.ok) return afterSwept.result;
 
-  const combineCost = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined || b === undefined ? undefined : a + b);
-  const costUsd = combineCost(beforeSwept.value.costUsd, afterSwept.value.costUsd);
+  const costUsd = addCost(beforeSwept.value.costUsd, afterSwept.value.costUsd);
   const costEstimated = beforeSwept.value.costEstimated || afterSwept.value.costEstimated;
   const calls = plannedCallCount(beforePlan) + plannedCallCount(afterPlan);
   const askedQuestions = beforePlan.askedQuestions + afterPlan.askedQuestions;

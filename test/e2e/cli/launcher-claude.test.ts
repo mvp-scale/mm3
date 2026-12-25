@@ -3,7 +3,7 @@
 // a second start downloads nothing. Skipped, with the reason in the title, when the standalone file is not built (npm run build:binary,
 // or MM3_BIN=<file>) or `claude` is not installed. Free: no model call, no key, no network beyond 127.0.0.1. CI: .github/workflows/standalone.yml.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { cleanKits, HOST_KEY, VERSION, installLauncherManifests, launcherSkipReason, makeKit, pinFile, serveRelease } from '../../helpers/launcher.ts';
@@ -51,6 +51,13 @@ describe.skipIf(skip !== undefined)(`launcher with real Claude Code and the real
     if (gitPath) spawnSync(gitPath, ['init', '-q', '.'], { cwd: proj });
     expect((await run('claude', ['plugin', 'marketplace', 'add', market], env, proj)).code).toBe(0);
     expect((await run('claude', ['plugin', 'install', 'mm3@mvp-scale'], env, proj)).code).toBe(0);
+    // Claude Code neither starts nor health-checks a server in a folder nobody has trusted, and `mcp list` shows no trust dialog:
+    // trust the temp project by hand, in the isolated config only (https://code.claude.com/docs/en/permissions).
+    const cfgFile = path.join(env.CLAUDE_CONFIG_DIR, '.claude.json');
+    const cfg = (existsSync(cfgFile) ? JSON.parse(readFileSync(cfgFile, 'utf8')) : {}) as { projects?: Record<string, object> };
+    const trustKey = realpathSync(proj);
+    cfg.projects = { ...cfg.projects, [trustKey]: { ...cfg.projects?.[trustKey], hasTrustDialogAccepted: true } };
+    writeFileSync(cfgFile, JSON.stringify(cfg));
 
     const first = await run('claude', ['mcp', 'list'], env, proj);
     expect(first.out).toMatch(/plugin:mm3:mm3: .*mm3-launch mcp - ✔ Connected/u);

@@ -7,6 +7,7 @@ import { readRequestText } from '../../src/contract/read.ts';
 import type { Request } from '../../src/contract/types.ts';
 import { tempProject } from '../helpers/project.ts';
 import { stubProvider } from '../helpers/stub-provider.ts';
+import { answerKey, sweepKey } from '../../src/contract/translate.ts';
 
 // part is not the finest layer (story is): a thin 2-probe ask is fine there. story needs the full contract:
 // 3 concerns categories x 3 probes + decisions.
@@ -174,6 +175,33 @@ describe('planSweep + runSweep (the contract loop example)', () => {
       expect(r.ok).toBe(true);
       expect(provider.calls.length).toBe(totalCalls);
       expect(r.ok && r.value.telemetry.length).toBe(totalCalls);
+    });
+
+    it('[C-289] code past the total evidence limit splits the layer: every item asked about is sent, none blank', async () => {
+      const { paths } = tempProject({});
+      const items = planSweep(req(), WHO, paths, false).planned.find((p) => p.layer === 'part')!;
+      const sizes = Object.values(items.call!.state.items as Record<string, string>).map((t) => t.length);
+      const totalChars = Math.max(...sizes); // room for the largest item alone, never for all of them
+      const plan = planSweep(req(), WHO, paths, false, {}, { evidence: { perItemChars: totalChars, totalChars } });
+      const part = plan.planned.find((p) => p.layer === 'part')!;
+      const calls = [part.call!, ...part.extraCalls];
+      expect(calls.length).toBeGreaterThan(1);
+      const sent = Object.assign({}, ...calls.map((c) => c.state.items)) as Record<string, string>;
+      expect(sent).toEqual(items.call!.state.items);
+      expect(Object.values(sent).every((t) => t.length > 0)).toBe(true);
+      expect(calls.flatMap((c) => c.questions)).toEqual(items.call!.questions);
+      expect(plan.splitNotes.some((n) => n.includes(`evidence.totalChars: ${totalChars}`))).toBe(true);
+    });
+
+    it('[C-289] an answer saved under the key used before 0.1.6 (its file may have been sent blank) is not a sweep key any more', () => {
+      const q = { id: 'a#1', n: 1, kind: 'yesno' as const, text: 'Is it safe?', item: 'a' };
+      expect(sweepKey('code', q)).not.toBe(answerKey('code', q));
+    });
+
+    it('[C-289] an item cut to the per-item limit is named in the notes', () => {
+      const { paths } = tempProject({});
+      const plan = planSweep(req(), WHO, paths, false, {}, { evidence: { perItemChars: 3, totalChars: 60_000 } });
+      expect(plan.splitNotes.some((n) => n.endsWith('truncated to 3 chars'))).toBe(true);
     });
 
     it('the default 500 never splits a small sweep (this fixture asks far fewer than 500 per layer)', () => {

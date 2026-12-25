@@ -82,6 +82,15 @@ function Gets { if (Test-Path $log) { @(Select-String -Path $log -Pattern 'GET /
 try {
   $r = Claude @('plugin','marketplace','add',$plugin); if ($r.code -ne 0) { Fail "plugin marketplace add failed: $($r.out)" }
   $r = Claude @('plugin','install','mm3@mvp-scale');    if ($r.code -ne 0) { Fail "plugin install failed: $($r.out)" }
+  # Claude Code neither starts nor health-checks a server in a folder nobody has trusted, and `mcp list` shows no trust dialog:
+  # trust the temp project by hand, in the isolated config only (https://code.claude.com/docs/en/permissions).
+  $cfgFile = Join-Path "$W\cfg" '.claude.json'
+  $cfg = if (Test-Path $cfgFile) { Get-Content $cfgFile -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+  if (-not $cfg['projects']) { $cfg['projects'] = @{} }
+  $trustKey = (Get-Item "$W\proj").FullName -replace '\\','/'
+  if (-not $cfg['projects'][$trustKey]) { $cfg['projects'][$trustKey] = @{} }
+  $cfg['projects'][$trustKey]['hasTrustDialogAccepted'] = $true
+  [IO.File]::WriteAllText($cfgFile, ($cfg | ConvertTo-Json -Depth 50), (New-Object Text.UTF8Encoding $false))
   $r = Claude @('--debug-file',"$W\debug1.log",'mcp','list'); Write-Host $r.out
   if ($r.out -notmatch 'mm3-launch' ) { Fail 'claude mcp list did not list the plugin server' }
   if ($Case -ne 'powershell' -and $r.out -match 'mm3-launch\.ps1') { Fail 'the launcher-form plugin.json names the .ps1 directly; it must name the extensionless launcher' }

@@ -3,7 +3,7 @@
 # Copies the repo's plugin into a scratch folder with a pin file written for the given built file, serves the file from 127.0.0.1 as the fake
 # GitHub Release, and runs the launcher file itself (exec'd directly, shebang + execute bit, as Claude Code does) with NO Node on its PATH: the first start must download the file once, check its sha256, install it
 # (~/.local/bin/mm3 under a scratch HOME) and answer an MCP initialize with the real server; a second start must download nothing.
-# CI runs it on macos-14 (Apple silicon) and macos-15-intel (.github/workflows/standalone.yml, job macos-launcher). Plain POSIX tools only.
+# CI runs it on macos-15 (Apple silicon) and macos-15-intel (.github/workflows/standalone.yml, job macos-launcher). Plain POSIX tools only.
 BIN="$1"; [ -f "$BIN" ] || { echo "usage: sh scripts/smoke-launcher.sh /path/to/mm3-<version>-<os>-<cpu> (from the repo root)"; exit 2; }
 BIN=$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")
 fail() { echo "✖ launcher smoke: $*"; echo "::error::launcher smoke: $*"; exit 1; }

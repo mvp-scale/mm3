@@ -168,15 +168,21 @@ function telemetryOf(model: string, identity: { baseURL: string | null }, call: 
   };
 }
 
+/** A sum is only known when both parts are. */
+export const addCost = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined || b === undefined ? undefined : a + b);
+
 /** The calls in order. Answers are merged by question id; the cost is their sum, or undefined if any call didn't
  *  report one. `costEstimated` is true when ANY summed call's cost came from a token-based estimate
  *  (typesafe/answers.ts) rather than the provider's own reported figure, so the total can be marked as such.
  *  `telemetry`: one entry per call actually made — never per reused answer (see ledger/reuse.ts for
- *  the separate `source: 'cache'` shape, not built here). */
+ *  the separate `source: 'cache'` shape, not built here).
+ *  `earlier`: calls the same run already paid for in a previous askAll (replay's before sweep): if this one fails,
+ *  their spend is recorded with it, never lost. */
 export async function askAll(
   ctx: VerbContext,
   verb: Verb,
   calls: readonly PlannedCall[],
+  earlier: { paid: number; costUsd: number | undefined } = { paid: 0, costUsd: 0 },
 ): Promise<Step<{ answers: Record<string, Answer>; costUsd: number | undefined; costEstimated: boolean; telemetry: TelemetryEntry[] }>> {
   const answers: Record<string, Answer> = {};
   let costUsd: number | undefined = 0;
@@ -190,19 +196,19 @@ export async function askAll(
     try {
       result = await ctx.provider.ask(call.questions.map(toClassifierQuestion), call.state);
     } catch (e) {
-      if (paid === 0) return fail(1, `✖ classifier: ${oneLine(e)} → retry later, or set MM3_PROVIDER=fake to check the request`);
-      return logFailed(ctx, verb, costUsd, `call ${i + 1} of ${calls.length}: ${oneLine(e)}`);
+      if (earlier.paid + paid === 0) return fail(1, `✖ classifier: ${oneLine(e)} → retry later, or set MM3_PROVIDER=fake to check the request`);
+      return logFailed(ctx, verb, addCost(earlier.costUsd, costUsd), `call ${i + 1} of ${calls.length}: ${oneLine(e)}`);
     }
     const latencyMs = Date.now() - startedAt;
     paid += 1;
     const c = usableCost((result as Partial<ClassifierResult> | null | undefined)?.costUsd);
-    costUsd = costUsd === undefined || c === undefined ? undefined : costUsd + c;
+    costUsd = addCost(costUsd, c);
     if (c !== undefined && (result as Partial<ClassifierResult> | null | undefined)?.costEstimated) costEstimated = true;
     telemetry.push(telemetryOf(ctx.provider.model, identity, call, result, latencyMs));
     try {
       Object.assign(answers, readAnswers(call.questions, result));
     } catch (e) {
-      return logFailed(ctx, verb, costUsd, (e as Error).message);
+      return logFailed(ctx, verb, addCost(earlier.costUsd, costUsd), (e as Error).message);
     }
   }
   return { ok: true, value: { answers, costUsd, costEstimated, telemetry } };

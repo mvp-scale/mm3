@@ -7,7 +7,7 @@ import { createFakeAdapter } from '../../src/classifier/fake.ts';
 import { isContractRun, isRun, readLedger, type LedgerRecord, type LookupRecord } from '../../src/ledger/log.ts';
 import { runClass } from '../../src/verbs/class.ts';
 import { runView } from '../../src/verbs/view.ts';
-import { tempProject } from '../helpers/project.ts';
+import { tempProject, USER_TS } from '../helpers/project.ts';
 
 const isLookup = (r: LedgerRecord): r is LookupRecord => r.kind === 'lookup';
 const CLASS_TEXT = readFileSync('test/fixtures/requests/valid/class.yaml', 'utf8');
@@ -30,6 +30,13 @@ describe('view: free lookup records', () => {
     expect(lookups).toHaveLength(1);
     expect(lookups[0]).toMatchObject({ kind: 'lookup', goal: 'This login handler is safe to merge', where: ['src/user.ts:1-3'], hit: true, reused: 'MM3-0001' });
     expect(lookups[0]!.id).not.toMatch(/^(?:MM3|SW)-/); // never a run number
+  });
+
+  it('a version pinned in config.yaml finds the answers that version gave, not the default version\'s', async () => {
+    const { paths } = tempProject({ '.mm3/config.yaml': 'model: jev-0.9.0\n', 'src/user.ts': USER_TS });
+    const provider = { ...createFakeAdapter(), adapter: 'typesafe', model: 'jev-0.9.0' };
+    expect((await runClass(CLASS_TEXT, { paths, provider, env: {} })).exit).toBe(0);
+    expect(runView(CLASS_TEXT, 1, { paths, env: { MM3_PROVIDER: 'typesafe' } }).text).toContain('reuse: MM3-0001');
   });
 
   it('a miss (no matching prior run) logs hit: false, reused: null, and explains the miss as "never asked" [N2]', () => {

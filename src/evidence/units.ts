@@ -14,6 +14,7 @@ import { listFilesAtRef, readFileAtRef, repoRootFor } from './git.ts';
 import { expandGlob, globToRegExp, MAX_FILES } from './glob.ts';
 import { isOutside } from './paths.ts';
 import { splitCalls, splitFunctions } from './split.ts';
+import { isBinary } from '../util/text.ts';
 
 export type UnitReadResult = { ok: true; text: string } | { ok: false; error: string };
 
@@ -47,6 +48,10 @@ function readFiles(root: string, spec: string, notes: string[], maxFiles: number
       // The directory walk (expandGlob) and this read aren't atomic: the file may have vanished, or become
       // unreadable, in between. Either way, that one file contributes nothing rather than failing the sweep.
       notes.push(`${rel}: could not read, skipped`);
+      continue;
+    }
+    if (isBinary(text)) {
+      notes.push(`${rel}: not text (a picture or another binary file), skipped`);
       continue;
     }
     const lineCount = text ? text.split('\n').length : 1;
@@ -120,6 +125,10 @@ function readFilesAt(root: string, ref: string, spec: string, notes: string[], w
     const text = readFileAtRef(repoRoot, ref, gitRel);
     if (text === undefined) {
       notes.push(`${rel}: could not read at ${ref}, skipped`);
+      continue;
+    }
+    if (isBinary(text)) {
+      notes.push(`${rel}: not text (a picture or another binary file), skipped`);
       continue;
     }
     const lineCount = text ? text.split('\n').length : 1;

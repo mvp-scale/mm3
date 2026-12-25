@@ -25,6 +25,7 @@
  * module also spots a near-miss file name in `.mm3/` (config.ymal, config.yml, ...) that would otherwise be
  * ignored without a word.
  */
+import { PINNED_MODEL } from '../classifier/typesafe/models.ts';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { scalar } from '../contract/emit.ts';
@@ -64,7 +65,7 @@ const EXAMPLES: Record<string, Prim> = {
   'budget.since': '2026-01-01T00:00:00Z',
   provider: 'typesafe',
   baseURL: 'https://api.typesafe.ai',
-  model: 'jev-1.13.0',
+  model: PINNED_MODEL,
   'sweep.maxItems': 30,
   'reuse.maxAgeDays': 30,
   'reuse.maxCommits': 20,

@@ -3,6 +3,7 @@
  * pinned model and the base URL all come from here; nothing here makes a network call.
  */
 import { DEFAULT_CONFIG, type PricingRate } from '../../config/defaults.ts';
+import { PINNED_MODEL } from './models.ts';
 
 export class JevConfigError extends Error {
   /** 1 (default): a provider problem (no key) — bucketed with other provider errors. 2: a config value the
@@ -89,7 +90,6 @@ export interface JevFileConfig {
 
 const DIRECT_BASE_URL = 'https://api.typesafe.ai';
 const GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/typesafe';
-const DEFAULT_PINNED_MODEL = 'jev-1.13.0';
 const DEFAULT_GATEWAY_MODEL = 'typesafe-ai/jev';
 const DEFAULT_TIMEOUT_MS = 20_000;
 
@@ -151,7 +151,7 @@ function resolveBaseURL(env: Env, baseDefault: string, fileConfig?: JevFileConfi
 /**
  * Resolve config from env. Never throws for a missing key (dry-run needs the model id and route); it does
  * throw for a floating model alias or a bad TYPESAFE_BASE_URL.
- *   JEV_MODEL           pinned model, default `jev-1.13.0`
+ *   JEV_MODEL           pinned model, default PINNED_MODEL (models.ts)
  *   JEV_GATEWAY_MODEL   gateway model id, default `typesafe-ai/jev` (whether the gateway can pin a version
  *                       is unconfirmed; the server-echoed model is recorded on every result)
  *   TYPESAFE_BASE_URL   override the base URL (proxies, self-hosting, tests) — https required except for
@@ -170,10 +170,10 @@ function resolveBaseURL(env: Env, baseDefault: string, fileConfig?: JevFileConfi
  * still wins over the hardcoded defaults above.
  */
 export function resolveJevConfig(env: Env = process.env, deps: { resolveStored?: ResolveStored; fileConfig?: JevFileConfig } = {}): JevConfig {
-  const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? DEFAULT_PINNED_MODEL;
+  const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? PINNED_MODEL;
   if (isFloatingModel(model)) {
     throw new JevConfigError(
-      `JEV_MODEL="${model}" floats. Pin an exact version (e.g. ${DEFAULT_PINNED_MODEL}) so scores are reproducible.`,
+      `JEV_MODEL="${model}" floats. Pin an exact version (e.g. ${PINNED_MODEL}) so scores are reproducible.`,
     );
   }
   const { route, apiKey, keySource } = resolveRoute(env, deps);

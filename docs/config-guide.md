@@ -44,7 +44,7 @@ budget:
 ```yaml
 provider: typesafe              # also: MM3_PROVIDER
 baseURL: https://api.typesafe.ai   # also: TYPESAFE_BASE_URL
-model: jev-1.13.0               # also: JEV_MODEL
+model: jev-1.16.0               # also: JEV_MODEL
 timeoutMs: 20000                # also: JEV_TIMEOUT_MS
 retries: 2
 backoffMs: 1000
@@ -54,7 +54,7 @@ backoffMs: 1000
 
 ```yaml
 pricing:
-  jev-1.13.0:
+  jev-1.16.0:
     inputPerMTok: 0.042         # other fields: outputPerMTok, perSecond, perCall
 ```
 

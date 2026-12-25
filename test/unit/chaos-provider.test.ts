@@ -7,6 +7,7 @@ import type { ClassifierQuestion } from '../../src/classifier/port.ts';
 import { providerIdentity, selectProvider } from '../../src/classifier/select.ts';
 import { JevApiError } from '../../src/classifier/typesafe/config.ts';
 import { tempProject } from '../helpers/project.ts';
+import { PINNED_MODEL } from '../../src/classifier/typesafe/models.ts';
 
 const Q: ClassifierQuestion[] = [
   { type: 'noul', id: '1', ask: 'Is it wrong?' },
@@ -65,15 +66,15 @@ describe('selectProvider and providerIdentity', () => {
   it('names the provider that would answer, without building it (no key needed)', () => {
     expect(providerIdentity({})).toEqual({ adapter: 'fake', model: 'mm3-fake-1', route: 'fake', baseURL: null });
     expect(providerIdentity({ MM3_PROVIDER: 'chaos' })).toEqual({ adapter: 'chaos', model: CHAOS_MODEL, route: 'chaos', baseURL: null });
-    expect(providerIdentity({ TYPESAFE_API_KEY: 'k' })).toEqual({ adapter: 'typesafe', model: 'jev-1.13.0', route: 'direct', baseURL: 'https://api.typesafe.ai' });
-    expect(providerIdentity({ MM3_PROVIDER: 'typesafe' })).toEqual({ adapter: 'typesafe', model: 'jev-1.13.0', route: 'direct', baseURL: 'https://api.typesafe.ai' });
+    expect(providerIdentity({ TYPESAFE_API_KEY: 'k' })).toEqual({ adapter: 'typesafe', model: PINNED_MODEL, route: 'direct', baseURL: 'https://api.typesafe.ai' });
+    expect(providerIdentity({ MM3_PROVIDER: 'typesafe' })).toEqual({ adapter: 'typesafe', model: PINNED_MODEL, route: 'direct', baseURL: 'https://api.typesafe.ai' });
   });
 
   it('names the gateway route, and a custom route when TYPESAFE_BASE_URL overrides the default (P2)', () => {
-    expect(providerIdentity({ AI_GATEWAY_API_KEY: 'g' })).toEqual({ adapter: 'typesafe', model: 'jev-1.13.0', route: 'gateway', baseURL: 'https://ai-gateway.vercel.sh/typesafe' });
+    expect(providerIdentity({ AI_GATEWAY_API_KEY: 'g' })).toEqual({ adapter: 'typesafe', model: PINNED_MODEL, route: 'gateway', baseURL: 'https://ai-gateway.vercel.sh/typesafe' });
     expect(providerIdentity({ TYPESAFE_API_KEY: 'k', TYPESAFE_BASE_URL: 'http://localhost:8080' })).toEqual({
       adapter: 'typesafe',
-      model: 'jev-1.13.0',
+      model: PINNED_MODEL,
       route: 'custom',
       baseURL: 'http://localhost:8080',
     });
