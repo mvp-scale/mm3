@@ -2,11 +2,11 @@
   "version": "0.1.6",
   "base": "https://github.com/mvp-scale/mm3/releases/download/v0.1.6",
   "assets": {
-    "darwin-arm64": { "file": "mm3-0.1.6-darwin-arm64", "sha256": "9ee55367067c2563ec235a6622e876a5d0c7556c95bc295fe14b29e28c69b5b3", "bytes": 122814256 },
-    "darwin-x64": { "file": "mm3-0.1.6-darwin-x64", "sha256": "2668ce4789a015ebb828561025937a2fd8fcc968b81845010bd4b472d16973d7", "bytes": 125959744 },
-    "linux-arm64": { "file": "mm3-0.1.6-linux-arm64", "sha256": "42d7924141ad22c3eb5d9a00be06c9b74392111827fe265ffa617b5091609261", "bytes": 123866240 },
-    "linux-x64": { "file": "mm3-0.1.6-linux-x64", "sha256": "5d3dd5f0b6ab9496697833b1fa9580d0dc7bdfb0d0a5c71cff53ba7680c19dd7", "bytes": 127536320 },
-    "win-arm64": { "file": "mm3-0.1.6-win-arm64.exe", "sha256": "009dd835a0d5dc7c46f7ecbd46cdcff2ec6e8808418ebe9eb4731464b3208f98", "bytes": 82920960 },
-    "win-x64": { "file": "mm3-0.1.6-win-x64.exe", "sha256": "2c5a63c88d6e75d548e3bc9dc17edb47326b565ae8fab80ad06b795aabcb59e0", "bytes": 94619648 }
+    "darwin-arm64": { "file": "mm3-0.1.6-darwin-arm64", "sha256": "b33b87aefab0207baf0002635984258d5ed4899024a054db67c59bf9a46d7eac", "bytes": 122814256 },
+    "darwin-x64": { "file": "mm3-0.1.6-darwin-x64", "sha256": "000ed33bea7bde5a34db3ce3e4787b45744d5c205b39f35e1c44201d101cc319", "bytes": 125959744 },
+    "linux-arm64": { "file": "mm3-0.1.6-linux-arm64", "sha256": "00079c425761216ca1ca18194f5fc9bc211f0ca11f5e58343450f680c96a4564", "bytes": 123866240 },
+    "linux-x64": { "file": "mm3-0.1.6-linux-x64", "sha256": "b8ee68b32ce3bdb657dde56748f929f350413165fff827673db31b07dd444a93", "bytes": 127536320 },
+    "win-arm64": { "file": "mm3-0.1.6-win-arm64.exe", "sha256": "686faf3c62f94727b7a4f806ccb63b73f039c157343e2f89237c8875b081af3b", "bytes": 82920960 },
+    "win-x64": { "file": "mm3-0.1.6-win-x64.exe", "sha256": "173e273429e0d28032fedc4319e0abe72bc2ccba41783777eb0f111bf83754fc", "bytes": 94619648 }
   }
 }
