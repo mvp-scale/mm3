@@ -22,7 +22,7 @@ describe('splitFunctions', () => {
   // Fix #7: a named function nested inside another (a route handler registered from inside a setup
   // function, a helper closed over by an IIFE) is its own unit, exactly like a class method already was —
   // only its start position dedupes against a genuine re-match, never mere nesting. [C-141]
-  it('finds named functions nested inside another function or an IIFE, not just top-level ones', () => {
+  it('finds named functions nested inside another function, not just top-level ones; an IIFE goes whole', () => {
     const src = [
       'function registerRoutes(app) {',
       "  app.get('/users', function getUsers(req, res) {",
@@ -30,12 +30,14 @@ describe('splitFunctions', () => {
       '  });',
       '}',
       '',
-      '(function () {',
+      'function setUp() {',
       '  function bootstrap() { return 1; }',
       '  bootstrap();',
-      '})();',
+      '}',
     ].join('\n');
-    expect(splitFunctions(src).map((u) => u.name)).toEqual(['registerRoutes', 'getUsers', 'bootstrap']);
+    expect(splitFunctions(src).map((u) => u.name)).toEqual(['registerRoutes', 'getUsers', 'setUp', 'bootstrap']);
+    // An IIFE is code of its own: with only its inner function as a unit, the rest of it would not be sent.
+    expect(splitFunctions('(function () {\n  function inner() {}\n  inner();\n})();\n').map((u) => u.name)).toEqual(['(module)']);
   });
 
   it('each unit is its source text, from its first line to its closing brace', () => {

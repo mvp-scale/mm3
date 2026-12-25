@@ -5,6 +5,7 @@
  * accepts). Rules the schema can't express (counts, per-section kind restrictions) live in validate.ts, same
  * split as before this file is shape only.
  */
+import { redact } from '../ledger/redact.ts';
 import { clip } from '../util/text.ts';
 import { DEPTHS, FAMILIES, VERBS, type Stop, type Verb } from './types.ts';
 import {
@@ -99,6 +100,11 @@ function checkQuestion(v: unknown, n: string, out: Out): void {
   if (bad) out.add(field, `the ${kind} ${bad}`, 'ask one short thing on one line');
   if (!(listKey in v)) return out.add(field, `a ${kind} needs ${listKey}:`, `add ${listKey}: [a, b]`);
   checkStringList(v[listKey], field, listKey, 2, kind === 'scale' ? 10 : 8, out);
+  // The ledger stores the redacted form, so a label redaction changes can't be matched on reuse.
+  const labels = Array.isArray(v[listKey]) ? v[listKey] : [];
+  for (const label of labels) {
+    if (typeof label === 'string' && redact(label) !== label) out.add(field, `${listKey.slice(0, -1)} "${clip(redact(label), 40)}" would be redacted before it is sent and stored`, 'rename it');
+  }
 }
 
 function checkCategory(v: Obj, field: string, out: Out): void {

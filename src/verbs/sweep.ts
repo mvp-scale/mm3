@@ -6,20 +6,22 @@
  *     calls, no spend.
  *   runSweep: pay for whatever planSweep queued (askAll), and merge with the answers already resolved for free.
  * The goal question rides on the first layer that ends up with a call; if its own answer is reused, it never
- * needs one at all. A skipped item is graded 'unsure': none of its questions are asked or
+ * needs one at all. When it is asked, it sees every resolved item, reused ones too, over as many calls as that
+ * takes (the lowest answer stands). A skipped item is graded 'unsure': none of its questions are asked or
  * pulled from reuse, so it never shows up half-answered.
  * sweepDryRun/recordSweep are the two bits of a sweep verb's own wiring (its --dry-run reply and its
  * paid/free ledger epilogue) that don't vary by verb at all — loop, scan and drill share them verbatim.
  */
 import { SWEEP_ITEM_CAP } from '../contract/types.ts';
-import type { Answer, Request, Verb } from '../contract/types.ts';
+import type { Answer, Category, Gate, Request, Verb } from '../contract/types.ts';
 import { expand, type ExpandOptions, type Item } from '../contract/layers.ts';
 import { goalQuestion, ITEM_LIMITS, sweepKey, itemQuestions, itemsState, type AskedQuestion } from '../contract/translate.ts';
-import type { ItemGrade, ItemStatus } from '../contract/grade.ts';
+import { cutGate, goalGate, gradeItems, sweepGate, type ItemGrade, type ItemStatus } from '../contract/grade.ts';
 import type { ClassifierState } from '../classifier/port.ts';
 import { DEFAULT_CONFIG, type Mm3Config } from '../config/defaults.ts';
 import type { ItemRecord, NewContractRun, TelemetryEntry } from '../ledger/log.ts';
 import { redact } from '../ledger/redact.ts';
+import { clip } from '../util/text.ts';
 import { lookupAnswers, type ReuseLimits, type Who } from '../ledger/reuse.ts';
 import type { Mm3Paths } from '../ledger/paths.ts';
 import { askAll, record, recordFree, type PlannedCall, type Step } from './pay.ts';
@@ -66,10 +68,12 @@ interface SweepPlan {
   answers: Record<string, Answer>;
   /** Item questions actually placed into a call; the goal is never counted here. */
   askedQuestions: number;
-  /** One line per layer that had to be split into more than one call (too many questions, or too much code), and one per
-   *  item cut to evidence.perItemChars — empty when neither happened. Callers fold this into their own response
+  /** One line per layer that had to be split into more than one call (too many questions, or too much code), one per
+   *  layer with items over the cap, and one per item cut to evidence.perItemChars (asked or reused) — empty when none did. Callers fold this into their own response
    *  notes (and sweepDryRun's own extraNotes) so a split is visible, not silent. */
   splitNotes: string[];
+  /** Items sent cut to evidence.perItemChars: nothing resting on them passes. */
+  cutItems: ReadonlySet<string>;
 }
 
 interface LayerAsk {
@@ -83,6 +87,8 @@ interface LayerWork {
   callQuestions: AskedQuestion[];
   itemIds: string[];
   skipped: string[];
+  /** Items with questions this layer, asked, reused or skipped. */
+  total: number;
   /** Every item this run actually resolved (reused whole, or asked) — i.e. everything with an ask that wasn't
    *  skipped past the depth cap. Plan 2c B11: this is the set the goal's own reuse key is built from, since it
    *  stays identical between two runs of the same unchanged sweep regardless of which individual items happen
@@ -126,6 +132,69 @@ function splitCalls(questions: readonly AskedQuestion[], items: readonly Item[],
   return out;
 }
 
+interface Chunk {
+  questions: AskedQuestion[];
+  items: Item[];
+}
+
+/** The goal's own question id: `goal`, or `goal~2`… when it is asked again with more of the code. */
+const isGoalId = (id: string): boolean => /^goal(~\d+)?$/u.test(id);
+
+/** What the goal is judged on: every resolved item, except a code item already inside a resolved parent sent whole. */
+function goalEvidence(items: readonly Item[], resolved: readonly Item[], perItemChars: number): Item[] {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const included = new Set(resolved.map((it) => it.id));
+  const covered = (it: Item): boolean => {
+    for (let p = it.parent === null ? undefined : byId.get(it.parent); p; p = p.parent === null ? undefined : byId.get(p.parent)) {
+      if (it.unit && p.unit && included.has(p.id) && redact(p.text).length <= perItemChars) return true;
+    }
+    return false;
+  };
+  return items.filter((it) => included.has(it.id) && !covered(it));
+}
+
+/** Shows the goal every one of `wanted`: the first call (which has the goal) and then the others take what they
+ *  have room for, and what is left gets calls of its own. */
+function goalCalls(chunks: Chunk[], wanted: readonly Item[], goalQ: AskedQuestion, order: readonly Item[], maxQuestions: number, limits: Pick<Mm3Config['evidence'], 'perItemChars' | 'totalChars'>): void {
+  const size = (it: Item): number => Math.min(redact(it.text).length, limits.perItemChars);
+  let left = [...wanted];
+  let parts = 0;
+  for (let i = 0; left.length > 0; i++) {
+    const chunk = chunks[i] ?? { questions: [], items: [] };
+    const has = chunk.questions.some((q) => isGoalId(q.id));
+    if (!has && maxQuestions > 0 && chunk.questions.length >= maxQuestions) continue;
+    const own = new Set(chunk.items.map((it) => it.id));
+    let chars = chunk.items.reduce((n, it) => n + size(it), 0);
+    const extra: Item[] = [];
+    for (const it of left) {
+      if (own.has(it.id) || chars + size(it) > limits.totalChars) continue;
+      chars += size(it);
+      extra.push(it);
+    }
+    const seen = new Set([...own, ...extra.map((it) => it.id)]);
+    if (!left.some((it) => seen.has(it.id))) continue;
+    chunk.items = order.filter((it) => seen.has(it.id));
+    parts += 1;
+    if (!has) chunk.questions = [parts === 1 ? goalQ : { ...goalQ, id: `goal~${parts}` }, ...chunk.questions];
+    left = left.filter((it) => !seen.has(it.id));
+    chunks[i] = chunk;
+  }
+}
+
+/** The stop for a code sweep that found nothing to ask about (a pattern that matched no files, `each` that split
+ *  into nothing): judging the goal alone would be paying to judge no code. undefined when there is something. */
+export function nothingToAsk(request: Request, plan: SweepPlan, notes: readonly string[]): string | undefined {
+  const asked = new Set(request.mak.layers.filter((l) => l.categories.length).map((l) => l.name));
+  if (plan.items.some((it) => asked.has(it.layer))) return undefined;
+  const empty = Object.entries(request.mak.over!).find(([layer, spec]) => typeof spec === 'string' && !plan.items.some((it) => it.layer === layer));
+  if (!empty) return undefined;
+  const [layer, spec] = empty as [string, string];
+  const why = notes.length ? ` (${clip(notes.join('; '), 120)})` : '';
+  return spec === 'each'
+    ? `✖ mak.over.${layer}: "each" matched no ${layer} items${why} → pick an item that has one, or ask about the item itself (drop over)`
+    : `✖ mak.over.${layer}: "${clip(spec, 40)}" matched no files${why} → check the pattern; it is relative to the project root`;
+}
+
 /**
  * planSweep(request, who, paths, dryRun, opts, limits) — pure except for the one batched ledger read
  * (lookupAnswers). No resolver: loop's over: is always plain arrays (checkOver's 'none' rule), so expand never
@@ -144,6 +213,10 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
   const projectMaxItems = limits.sweep?.maxItems;
   const maxQuestionsPerCall = limits.sweep?.maxQuestionsPerCall ?? DEFAULT_CONFIG.sweep.maxQuestionsPerCall;
 
+  const evidenceLimits = limits.evidence ?? ITEM_LIMITS;
+  const isCut = (text: string): boolean => redact(text).length > evidenceLimits.perItemChars;
+  const cutAt = (cut: boolean): number | undefined => (cut ? evidenceLimits.perItemChars : undefined);
+
   // Pass 1: every ask, flat, grouped by item so pass 2 can look a whole item's asks up at once. The goal's own
   // key isn't known yet (it depends on which items pass 2 ends up ASKING), so it isn't collected
   // here; item keys only.
@@ -151,7 +224,7 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
   const allKeys: string[] = [];
   for (const layer of request.mak.layers) {
     for (const item of itemsByLayer.get(layer.name) ?? []) {
-      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: sweepKey(item.text, q) }));
+      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: sweepKey(item.text, q, cutAt(isCut(item.text))) }));
       asksByItem.set(item.id, asks);
       for (const a of asks) allKeys.push(a.key);
     }
@@ -176,9 +249,11 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
     const itemIds: string[] = [];
     const skipped: string[] = [];
     const resolvedItems: Item[] = [];
+    let total = 0;
     for (const item of itemsByLayer.get(layer.name) ?? []) {
       const itemAsks = asksByItem.get(item.id) ?? [];
       if (!itemAsks.length) continue; // this layer has no categories: status stays 'none'
+      total += 1;
       const missing = itemAsks.filter((a) => !reused.has(a.key));
       if (missing.length === 0) {
         resolvedItems.push(item);
@@ -208,7 +283,7 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
         }
       }
     }
-    return { layer: layer.name, callItems, callQuestions, itemIds, skipped, resolvedItems };
+    return { layer: layer.name, callItems, callQuestions, itemIds, skipped, total, resolvedItems };
   });
 
   // B11: the goal's own reuse key includes evidence — the sorted concatenation of every RESOLVED
@@ -223,7 +298,8 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
   // skipped) — nothing new to invalidate the goal against, so it keys the same as an empty sweep always did.
   const resolvedItems = work.flatMap((w) => w.resolvedItems).sort((a, b) => a.id.localeCompare(b.id));
   const resolvedText = resolvedItems.map((it) => it.text).join('\n');
-  const goalKey = sweepKey(resolvedText, goalQ);
+  const cutItems = new Set(resolvedItems.filter((it) => isCut(it.text)).map((it) => it.id));
+  const goalKey = sweepKey(resolvedText, goalQ, cutAt(cutItems.size > 0));
   // A second, separate ledger READ (never a paid provider call — this doesn't touch the "one call per layer"
   // rule) now that the key is finally known; readOnly matches the item lookup above.
   const goalReused = lookupAnswers(paths, who, [goalKey], { readOnly: dryRun, reuse: reuseLimits });
@@ -245,29 +321,37 @@ export function planSweep(request: Request, who: Who, paths: Mm3Paths, dryRun: b
 
   // a layer's questions past sweep.maxQuestionsPerCall, or its items past evidence.totalChars, split into several calls, each with
   // only the evidence its own chunk's questions actually reference (never the whole layer's items repeated in
-  // every chunk) — chunk 0 still carries the goal, since callQuestions always puts it first when present.
+  // every chunk) — chunk 0 still carries the goal, since callQuestions always puts it first when present. The goal
+  // also needs every resolved item (goalCalls).
+  const goalItems = goalEvidence(items, resolvedItems, evidenceLimits.perItemChars);
   const splitNotes: string[] = [];
-  const planned: PlannedLayer[] = work.map(({ layer, callItems, callQuestions, itemIds, skipped }) => {
+  const cut: string[] = [];
+  const planned: PlannedLayer[] = work.map(({ layer, callItems, callQuestions, itemIds, skipped, total }) => {
+    if (skipped.length) splitNotes.push(`${layer}: ${skipped.length} of ${total} items skipped (over the cap of ${cap}) → raise depth or narrow over`);
     if (!callQuestions.length) return { layer, call: null, extraCalls: [], itemIds, skipped };
     const hasGoal = callQuestions[0] === goalQ;
-    const evidenceLimits = limits.evidence ?? ITEM_LIMITS;
-    const chunks = splitCalls(callQuestions, callItems, maxQuestionsPerCall, evidenceLimits);
+    const chunks: Chunk[] = splitCalls(callQuestions, callItems, maxQuestionsPerCall, evidenceLimits).map((qs) => {
+      const wanted = new Set(qs.map((q) => q.item).filter((id): id is string => id !== undefined));
+      return { questions: qs, items: callItems.filter((it) => wanted.has(it.id)) };
+    });
+    if (hasGoal) goalCalls(chunks, goalItems, goalQ, items, maxQuestionsPerCall, evidenceLimits);
+    const goalParts = chunks.filter((c) => c.questions.some((q) => isGoalId(q.id))).length;
     if (chunks.length > 1) {
       const why = callQuestions.length > maxQuestionsPerCall ? `sweep.maxQuestionsPerCall: ${maxQuestionsPerCall}` : `evidence.totalChars: ${evidenceLimits.totalChars}`;
-      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over ${why})${hasGoal ? '; the goal was judged on the first call\'s code only' : ''}`);
+      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over ${why})${goalParts > 1 ? '; the goal was asked on each part of the code and the lowest answer stands' : ''}`);
     }
-    const cut: string[] = [];
-    const calls = chunks.map((qs, i) => {
-      const wanted = new Set(qs.map((q) => q.item).filter((id): id is string => id !== undefined));
-      const chunkItems = wanted.size ? callItems.filter((it) => wanted.has(it.id)) : callItems;
-      const state: ClassifierState = { ...(i === 0 && hasGoal ? { goal: redact(request.mak.goal) } : {}), items: itemsState(chunkItems, cut, evidenceLimits) };
-      return { state, questions: qs };
+    const calls = chunks.map((chunk) => {
+      const goal = chunk.questions.some((q) => isGoalId(q.id));
+      const state: ClassifierState = { ...(goal ? { goal: redact(request.mak.goal) } : {}), items: itemsState(chunk.items, cut, evidenceLimits) };
+      return { state, questions: chunk.questions };
     });
-    splitNotes.push(...new Set(cut)); // an item over evidence.perItemChars: the answer rests on its first part, so say so
     return { layer, call: calls[0]!, extraCalls: calls.slice(1), itemIds, skipped };
   });
+  // An item over evidence.perItemChars: the answer rests on its first part, so say so — also when it is reused.
+  for (const it of resolvedItems) if (cutItems.has(it.id)) cut.push(`${redact(it.id)} truncated to ${evidenceLimits.perItemChars} chars`);
+  splitNotes.push(...new Set(cut));
 
-  return { layers, items, planned, keys, reusedFrom, answers, askedQuestions, splitNotes };
+  return { layers, items, planned, keys, reusedFrom, answers, askedQuestions, splitNotes, cutItems };
 }
 
 /** Whether a real run of this plan would make any call at all — the one thing preflight's own budget
@@ -315,10 +399,31 @@ export async function runSweep(
 
   const asked = await askAll(ctx, verb, calls, earlier);
   if (!asked.ok) return asked;
+  // The goal asked over several parts of the code: it holds only as far as its lowest answer.
+  const fresh = { ...asked.value.answers };
+  const goals = Object.keys(fresh).filter(isGoalId);
+  if (goals.length > 1) {
+    const p = Math.min(...goals.map((id) => (fresh[id] as { kind: 'yesno'; p: number }).p));
+    for (const id of goals) delete fresh[id];
+    fresh['goal'] = { kind: 'yesno', p };
+  }
   return {
     ok: true,
-    value: { answers: { ...plan.answers, ...asked.value.answers }, costUsd: asked.value.costUsd, costEstimated: asked.value.costEstimated, telemetry: asked.value.telemetry, statusOf },
+    value: { answers: { ...plan.answers, ...fresh }, costUsd: asked.value.costUsd, costEstimated: asked.value.costEstimated, telemetry: asked.value.telemetry, statusOf },
   };
+}
+
+/** The grades of a finished sweep: a cut item, and with it the goal, is never a pass. */
+export function gradeSweep(
+  plan: SweepPlan,
+  categoriesOf: (layer: string) => readonly Category[],
+  statusOf: (id: string) => ItemStatus,
+  answers: Record<string, Answer>,
+): { grades: Map<string, ItemGrade>; goal: Gate; gate: Gate } {
+  const grades = gradeItems(plan.items, categoriesOf, statusOf, answers, plan.cutItems);
+  const asked = answers['goal'] as { kind: 'yesno'; p: number } | undefined;
+  const goal = cutGate(asked ? goalGate(asked.p) : 'pass', plan.cutItems.size > 0); // no answer only when nothing was asked
+  return { grades, goal, gate: sweepGate(goal, grades) };
 }
 
 /** A sweep verb's --dry-run reply: validate, expand and count; no call, no spend. `identity` is the route/base

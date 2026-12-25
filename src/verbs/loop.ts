@@ -5,8 +5,8 @@
  * scan/drill's worst-first) and responds.
  */
 import { providerIdentity } from '../classifier/select.ts';
-import { configOf } from '../config/load.ts';
-import { gradeItems, goalGate, sweepGate, worstFirst } from '../contract/grade.ts';
+import { classifierFileConfig, configOf } from '../config/load.ts';
+import { worstFirst } from '../contract/grade.ts';
 import { m } from '../contract/emit.ts';
 import type { Category } from '../contract/types.ts';
 import { effectiveMdlFields } from '../contract/mdl-fields.ts';
@@ -15,8 +15,8 @@ import type { NewContractRun } from '../ledger/log.ts';
 import { cacheTelemetry, reusedAgeNotes } from '../ledger/reuse.ts';
 import { actorOf, createdNote, preflight } from './pay.ts';
 import { contractLimits, loadRequest } from './request.ts';
-import { commonNotes, COST_ESTIMATED_NOTE, probeWarnings, respondText, reusedIds, sweepEntry, sweepNext, mdlRecorded } from './respond.ts';
-import { itemRecords, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep, sweepDryRun } from './sweep.ts';
+import { commonNotes, COST_ESTIMATED_NOTE, probeWarnings, respondText, cutNext, reusedIds, sweepEntry, sweepNext, mdlRecorded } from './respond.ts';
+import { gradeSweep, itemRecords, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep, sweepDryRun } from './sweep.ts';
 import type { VerbContext, VerbResult } from './types.ts';
 
 export async function runLoop(text: string, ctx: VerbContext): Promise<VerbResult> {
@@ -28,7 +28,7 @@ export async function runLoop(text: string, ctx: VerbContext): Promise<VerbResul
   const { request } = loaded;
 
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(cfg) });
   const plan = planSweep(request, who, ctx.paths, ctx.dryRun ?? false, {}, { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence });
 
   if (ctx.dryRun) return sweepDryRun(plan, identity, probeWarnings(request.mak));
@@ -42,11 +42,9 @@ export async function runLoop(text: string, ctx: VerbContext): Promise<VerbResul
   const { answers, costUsd, costEstimated, telemetry, statusOf } = ran.value;
 
   const categoriesOf = (layer: string): readonly Category[] => request.mak.layers.find((l) => l.name === layer)!.categories;
-  const grades = gradeItems(plan.items, categoriesOf, statusOf, answers);
+  const { grades, goal, gate } = gradeSweep(plan, categoriesOf, statusOf, answers);
 
   const goalAnswer = answers['goal'] as { kind: 'yesno'; p: number } | undefined;
-  const goal = goalAnswer ? goalGate(goalAnswer.p) : 'pass'; // vacuous: the goal is always present, reused or asked
-  const gate = sweepGate(goal, grades);
 
   // Tree order, not worst-first: failing: and passing: read in the order the request was written.
   const failingIds = plan.items.filter((i) => grades.get(i.id)!.ownGate !== 'pass').map((i) => i.id);
@@ -68,7 +66,7 @@ export async function runLoop(text: string, ctx: VerbContext): Promise<VerbResul
     respondText(
       m(['id', id], ['gate', gate], ['goal', m(['gate', goal], ['p', goalAnswer?.p ?? 0])], ['failing', failing], ['passing', passing]),
       mdlRecorded(request.mdl),
-      sweepNext(id, gate, worst, graded, `build it, then class the code · after the commit, mm3 replay --parent ${id} --compare <before>..HEAD`),
+      cutNext(plan.cutItems.size > 0, gate, sweepNext(id, gate, worst, graded, `build it, then class the code · after the commit, mm3 replay --parent ${id} --compare <before>..HEAD`, [...grades.values()].filter((g) => g.status === 'skipped').length)),
       commonNotes(
         [...loaded.notes, ...plan.splitNotes, ...reusedAges, ...(pre.value.created ? [createdNote(pre.value.state)] : []), ...(costEstimated ? [COST_ESTIMATED_NOTE] : [])],
         `${calls} call${calls === 1 ? '' : 's'} · ${plan.askedQuestions} question${plan.askedQuestions === 1 ? '' : 's'} · ${budget}`,

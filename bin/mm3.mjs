@@ -50,10 +50,10 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
-    var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
+    var isScalar3 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isSeq2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
@@ -63,7 +63,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    function isNode(node) {
+    function isNode2(node) {
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
           case ALIAS:
@@ -74,7 +74,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar2(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar3(node) || isCollection(node)) && !!node.anchor;
     exports.ALIAS = ALIAS;
     exports.DOC = DOC;
     exports.MAP = MAP;
@@ -86,11 +86,11 @@ var require_identity = __commonJS({
     exports.isAlias = isAlias;
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
-    exports.isMap = isMap;
-    exports.isNode = isNode;
+    exports.isMap = isMap2;
+    exports.isNode = isNode2;
     exports.isPair = isPair;
-    exports.isScalar = isScalar2;
-    exports.isSeq = isSeq;
+    exports.isScalar = isScalar3;
+    exports.isSeq = isSeq2;
   }
 });
 
@@ -4198,9 +4198,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap = fc.start.source === "{";
-      const fcName = isMap ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap2 = fc.start.source === "{";
+      const fcName = isMap2 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap2 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -4236,7 +4236,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap && ctx.options.strict && utilContainsNewline.containsNewline(key2))
+          if (!isMap2 && ctx.options.strict && utilContainsNewline.containsNewline(key2))
             onError(
               key2,
               // checked by containsNewline()
@@ -4276,7 +4276,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap && !sep && !props.found) {
+        if (!isMap2 && !sep && !props.found) {
           const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
@@ -4299,7 +4299,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap && !props.found && ctx.options.strict) {
+            if (!isMap2 && !props.found && ctx.options.strict) {
               if (sep)
                 for (const st of sep) {
                   if (st === valueProps.found)
@@ -4331,7 +4331,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap) {
+          if (isMap2) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -4347,7 +4347,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap ? "}" : "]";
+      const expectedEnd = isMap2 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -5634,7 +5634,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar2 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar3 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -5718,7 +5718,7 @@ var require_cst = __commonJS({
     exports.FLOW_END = FLOW_END;
     exports.SCALAR = SCALAR;
     exports.isCollection = isCollection;
-    exports.isScalar = isScalar2;
+    exports.isScalar = isScalar3;
     exports.prettyToken = prettyToken;
     exports.tokenType = tokenType;
   }
@@ -7369,7 +7369,7 @@ var require_dist = __commonJS({
 
 // src/cli.ts
 var import_yaml6 = __toESM(require_dist(), 1);
-import { readFileSync as readFileSync24, realpathSync as realpathSync9, statSync as statSync4 } from "node:fs";
+import { readFileSync as readFileSync24, realpathSync as realpathSync10, statSync as statSync4 } from "node:fs";
 import os3 from "node:os";
 import path27 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -7546,14 +7546,27 @@ var PATTERNS = [
   /npm_[A-Za-z0-9]{30,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /xox[abprs]-[A-Za-z0-9-]{10,}/g,
+  /github_pat_[A-Za-z0-9_]{20,}/g,
+  /[sr]k_live_[A-Za-z0-9]{16,}/g,
+  /\bAIza[0-9A-Za-z_-]{30,}/g,
+  /glpat-[A-Za-z0-9_-]{20,}/g,
+  /\bASIA[0-9A-Z]{16}\b/g,
+  /vck_[A-Za-z0-9_-]{20,}/g,
+  /xapp-[A-Za-z0-9-]{10,}/g,
+  // A JWT: three base64url parts, the first two starting "eyJ" (a JSON object). Starts only at the start of a run.
+  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{8,}/g,
   // A key with no END line (cut off by a line range, or pasted in part) is redacted to the end: fail closed.
   /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY-----|[\s\S]*)/g
 ];
 var EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-var KEY_VALUE = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:api[_-]?key|token|secret|password|passwd)[A-Za-z0-9_]{0,64})(['"]?)(\s*[:=]\s*)(['"]?)(?![{[])[^\s'"]{8,}\4/gi;
+var KEY_VALUE = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:api[_-]?key|token|secret|password|passwd|(?:_pass|private_?key)(?![A-Za-z0-9_]))[A-Za-z0-9_]{0,64})(['"]?)(\s*[:=]\s*)(['"]?)(?![{[])[^\s'"]{8,}\4/gi;
 var BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+var BASIC = /(authorization['"`]?\]?\s{0,8}[:=,]\s{0,8}['"`]?Basic)\s+[A-Za-z0-9+/]{8,}={0,2}/gi;
+var TYPED = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:api[_-]?key|token|secret|password|passwd|(?:_pass|private_?key)(?![A-Za-z0-9_]))[A-Za-z0-9_]{0,64}\??\s{0,8}:\s{0,8}[A-Za-z_][A-Za-z0-9_.<>[\]| ]{0,60}?=\s{0,8}[bru]?)(['"`])[^\s'"`]{8,}\2/gi;
+var PHRASE = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:password|passwd|_pass)['"]?(?:\??\s{0,8}:\s{0,8}[A-Za-z_][A-Za-z0-9_.<>[\]| ]{0,60}?=|\s{0,8}[:=])\s{0,8}[bru]?)(['"`])((?:(?!\2)[^\\\r\n]|\\.){8,})\2/gi;
 function redactSecrets(text) {
-  let out = text.replace(KEY_VALUE, (_m, key2, quote, sep) => `${key2}${quote}${sep}[redacted]`);
+  let out = text.replace(TYPED, "$1$2[redacted]$2").replace(PHRASE, (m2, head, quote, value) => /\s/.test(value) ? `${head}${quote}[redacted]${quote}` : m2).replace(BASIC, "$1 [redacted]");
+  out = out.replace(KEY_VALUE, (_m, key2, quote, sep) => `${key2}${quote}${sep}[redacted]`);
   out = out.replace(BEARER, (_m, word) => `${word} [redacted]`);
   for (const p of PATTERNS) out = out.replace(p, "[redacted]");
   for (const s of registeredSecrets) if (out.includes(s)) out = out.split(s).join("[redacted]");
@@ -8515,20 +8528,19 @@ function readLedger(paths, opts = {}) {
   return records;
 }
 var folderInPlaceOfLog = folderInPlaceOfFile;
-function checkTail(paths, upto, lineCount) {
+function readTail(logPath, upto) {
   let fd;
   try {
-    fd = openSync2(paths.log, "r");
+    fd = openSync2(logPath, "r");
   } catch (e) {
-    if (isAbsent(e)) return;
+    if (isAbsent(e)) return "";
     throw e;
   }
-  let raw;
   try {
     const st = fstatSync2(fd);
     if (!st.isFile()) throw folderInPlaceOfLog();
     const size = st.size;
-    if (size <= upto) return;
+    if (size <= upto) return "";
     const buf = Buffer.alloc(size - upto);
     let got = 0;
     while (got < buf.length) {
@@ -8536,10 +8548,13 @@ function checkTail(paths, upto, lineCount) {
       if (n <= 0) break;
       got += n;
     }
-    raw = buf.subarray(0, got).toString("utf8");
+    return buf.subarray(0, got).toString("utf8");
   } finally {
     closeSync2(fd);
   }
+}
+function checkTail(paths, upto, lineCount) {
+  const raw = readTail(paths.log, upto);
   if (!raw.trim()) return;
   const shown2 = shownLog(paths);
   const lineNo = lineCount + 1;
@@ -8596,7 +8611,17 @@ function appendLine(paths, record2) {
   });
 }
 function nextRunNumber(paths) {
-  return withIndex(paths, (h) => h.runCount()) + 1;
+  return withIndex(paths, (h) => Math.max(h.runCount(), tailRunNumber(paths.log, h.upto()))) + 1;
+}
+function tailRunNumber(logPath, upto) {
+  const raw = readTail(logPath, upto);
+  if (!raw.trim()) return 0;
+  try {
+    const value = JSON.parse(raw);
+    return value?.kind === "run" ? runNumber(value.id) : 0;
+  } catch {
+    return 0;
+  }
 }
 function matchingRun(at, logPath, id) {
   const record2 = readRecordAt(logPath, at);
@@ -8780,28 +8805,29 @@ function parseLedgerLine(raw, lineNo, shown2) {
   }
   return normalizeRecordMdl(value);
 }
+var runNumber = (id) => Number((typeof id === "string" ? RUN_ID.exec(id)?.[1] : void 0) ?? 0);
 function applyLine(sink, raw, startByte, lineNo, shown2) {
   const value = parseLedgerLine(raw, lineNo, shown2);
   if (value.kind === "outcome") {
     sink.outcome(value);
-    return false;
+    return 0;
   }
   if (value.kind === "failed") {
-    sink.failed(value);
-    return false;
+    sink.failed(value, startByte);
+    return 0;
   }
   if (value.kind === "config") {
     sink.config(startByte);
-    return false;
+    return 0;
   }
-  if (value.kind !== "run") return false;
+  if (value.kind !== "run") return 0;
   sink.run(value, startByte);
-  return true;
+  return runNumber(value.id);
 }
 function scanRange(fd, from, to, sink, shown2, startUpto, startLineCount) {
   let at = startUpto;
   let line3 = startLineCount;
-  let runsSeen = 0;
+  let maxRun = 0;
   let lastLineStart = startUpto;
   let lastLineRaw = "";
   let pos = from;
@@ -8822,12 +8848,12 @@ function scanRange(fd, from, to, sink, shown2, startUpto, startLineCount) {
       line3 += 1;
       lastLineStart = startByte;
       lastLineRaw = raw;
-      if (raw.trim() && applyLine(sink, raw, startByte, line3, shown2)) runsSeen += 1;
+      if (raw.trim()) maxRun = Math.max(maxRun, applyLine(sink, raw, startByte, line3, shown2));
       lineStart = i + 1;
     }
     carry = Buffer.from(chunk.subarray(lineStart));
   }
-  return { upto: at, lineCount: line3, runsSeen, lastLineStart, lastLineRaw };
+  return { upto: at, lineCount: line3, maxRun, lastLineStart, lastLineRaw };
 }
 var sha256hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 function hashLogRange(logPath, from, to) {
@@ -8912,13 +8938,12 @@ function readRecordAt(logPath, offset) {
   }
 }
 function emptyMemoryState() {
-  return { runOffset: /* @__PURE__ */ new Map(), blocked: /* @__PURE__ */ new Set(), reuseKey: /* @__PURE__ */ new Map(), candidatesByWho: /* @__PURE__ */ new Map(), places: [], categories: [], childrenByParent: /* @__PURE__ */ new Map(), outcomes: /* @__PURE__ */ new Map(), allRuns: [], spend: /* @__PURE__ */ new Map(), runCount: 0, upto: 0, lineCount: 0, configOffset: void 0 };
+  return { runOffset: /* @__PURE__ */ new Map(), blocked: /* @__PURE__ */ new Set(), reuseKey: /* @__PURE__ */ new Map(), candidatesByWho: /* @__PURE__ */ new Map(), places: [], categories: [], childrenByParent: /* @__PURE__ */ new Map(), outcomes: /* @__PURE__ */ new Map(), allRuns: [], spend: /* @__PURE__ */ new Map(), maxRun: 0, upto: 0, lineCount: 0, configOffset: void 0 };
 }
 function memorySink(state) {
   return {
     run(rec, offset) {
-      state.runCount += 1;
-      if (countsTowardBudget(rec)) state.spend.set(rec.id, { ts: rec.ts, cost: rec.costUsd ?? 0 });
+      if (countsTowardBudget(rec)) state.spend.set(offset, { ts: rec.ts, cost: rec.costUsd ?? 0 });
       state.runOffset.set(rec.id, offset);
       state.allRuns.push({ id: rec.id, offset, verb: rec.verb, gate: isContractRun(rec) ? rec.gate : null, pattern: patternFingerprint(rec), adapter: rec.adapter });
       const parent = rec.parent ?? null;
@@ -8946,8 +8971,8 @@ function memorySink(state) {
       else state.blocked.add(rec.of);
       state.outcomes.set(rec.of, { outcome: rec.outcome, uid: rec.uid, ts: rec.ts, by: rec.by });
     },
-    failed(rec) {
-      state.spend.set(rec.id, { ts: rec.ts, cost: rec.costUsd ?? 0 });
+    failed(rec, offset) {
+      state.spend.set(offset, { ts: rec.ts, cost: rec.costUsd ?? 0 });
     },
     config(offset) {
       state.configOffset = offset;
@@ -8966,7 +8991,7 @@ function memoryPlaceCandidates(state, place) {
 function handleFromMemory(state) {
   return {
     findOffset: (id) => state.runOffset.get(id),
-    runCount: () => state.runCount,
+    runCount: () => state.maxRun,
     upto: () => state.upto,
     lineCount: () => state.lineCount,
     isBlocked: (id) => state.blocked.has(id),
@@ -9107,6 +9132,7 @@ function buildMemoryHandle(paths) {
     const state = emptyMemoryState();
     if (log && size > 0) {
       const result = scanRange(log.fd, 0, size, memorySink(state), shownLog(paths), 0, 0);
+      state.maxRun = result.maxRun;
       state.upto = result.upto;
       state.lineCount = result.lineCount;
     }
@@ -9116,7 +9142,7 @@ function buildMemoryHandle(paths) {
     if (log) closeSync3(log.fd);
   }
 }
-var SCHEMA_VERSION = 8;
+var SCHEMA_VERSION = 10;
 var SCHEMA_SQL = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE runs (
@@ -9168,7 +9194,8 @@ CREATE TABLE categories (
 );
 CREATE INDEX idx_categories_family ON categories(family);
 CREATE TABLE spend (
-  id TEXT PRIMARY KEY,
+  offset INTEGER PRIMARY KEY,
+  id TEXT NOT NULL,
   ts TEXT NOT NULL,
   cost REAL NOT NULL
 );
@@ -9230,7 +9257,7 @@ function prepStatements(db) {
     insertPlace: db.prepare("INSERT OR IGNORE INTO places (kind, val, run_id) VALUES (?, ?, ?)"),
     insertCategory: db.prepare("INSERT OR REPLACE INTO categories (run_id, name, section, family, gate) VALUES (?, ?, ?, ?, ?)"),
     updateBlocked: db.prepare("UPDATE runs SET blocked = ? WHERE id = ?"),
-    insertSpend: db.prepare("INSERT OR REPLACE INTO spend (id, ts, cost) VALUES (?, ?, ?)"),
+    insertSpend: db.prepare("INSERT OR REPLACE INTO spend (id, ts, cost, offset) VALUES (?, ?, ?, ?)"),
     setLastConfig: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('last_config_offset', ?)")
   };
 }
@@ -9245,7 +9272,7 @@ function sqlSink(stmts) {
     run(rec, offset) {
       const gate = "gate" in rec ? rec.gate ?? null : null;
       stmts.insertRun.run(rec.id, offset, rec.adapter, rec.model, rec.verb, rec.ts, gate, mdlJson(rec), rec.parent ?? null, patternFingerprint(rec));
-      if (countsTowardBudget(rec)) stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0);
+      if (countsTowardBudget(rec)) stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0, offset);
       if (isContractRun(rec)) {
         for (const [qid, key2] of Object.entries(rec.keys)) stmts.insertKey.run(rec.adapter, rec.model, key2, rec.reusedFrom[qid] ?? rec.id, qid);
         for (const w of rec.where) stmts.insertPlace.run("where", stripLines(w), rec.id);
@@ -9260,8 +9287,8 @@ function sqlSink(stmts) {
       stmts.insertOutcome.run(rec.of, rec.outcome, rec.uid, rec.ts, rec.by);
       stmts.updateBlocked.run(rec.outcome === "held" ? 0 : 1, rec.of);
     },
-    failed(rec) {
-      stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0);
+    failed(rec, offset) {
+      stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0, offset);
     },
     config(offset) {
       stmts.setLastConfig.run(String(offset));
@@ -9269,7 +9296,7 @@ function sqlSink(stmts) {
   };
 }
 function readMetaState(db) {
-  return { upto: Number(getMeta(db, "upto") ?? "0"), lineCount: Number(getMeta(db, "line_count") ?? "0"), runCount: Number(getMeta(db, "run_count") ?? "0") };
+  return { upto: Number(getMeta(db, "upto") ?? "0"), lineCount: Number(getMeta(db, "line_count") ?? "0"), maxRun: Number(getMeta(db, "max_run") ?? "0") };
 }
 function fingerprintNow(logPath, from, to) {
   return hashLogRange(logPath, from, to);
@@ -9277,7 +9304,7 @@ function fingerprintNow(logPath, from, to) {
 function writeMetaStateFull(db, logPath, result) {
   setMeta(db, "upto", String(result.upto));
   setMeta(db, "line_count", String(result.lineCount));
-  setMeta(db, "run_count", String(result.runsSeen));
+  setMeta(db, "max_run", String(result.maxRun));
   setMeta(db, "fp_start", String(result.lastLineStart));
   setMeta(db, "fingerprint", fingerprintNow(logPath, result.lastLineStart, result.upto));
 }
@@ -9285,7 +9312,7 @@ function writeMetaStateCatchUp(db, logPath, before, result) {
   if (result.upto === before.upto) return;
   setMeta(db, "upto", String(result.upto));
   setMeta(db, "line_count", String(result.lineCount));
-  setMeta(db, "run_count", String(before.runCount + result.runsSeen));
+  setMeta(db, "max_run", String(Math.max(before.maxRun, result.maxRun)));
   setMeta(db, "fp_start", String(result.lastLineStart));
   setMeta(db, "fingerprint", fingerprintNow(logPath, result.lastLineStart, result.upto));
 }
@@ -9334,10 +9361,7 @@ function handleFromSql(db) {
       const row = stFindOffset.get(id);
       return row ? Number(row.offset) : void 0;
     },
-    // A line count (run_count in meta), not SELECT COUNT(*) FROM runs — see applyLine's comment: `runs.id` is a
-    // PK (INSERT OR REPLACE), which a real ledger's id-assignment invariant never collides, but nextRunNumber
-    // must still count LINES the way readLedger's own linear scan always has, matching the fallback exactly.
-    runCount: () => Number(getMeta(db, "run_count") ?? "0"),
+    runCount: () => Number(getMeta(db, "max_run") ?? "0"),
     upto: () => Number(getMeta(db, "upto") ?? "0"),
     lineCount: () => Number(getMeta(db, "line_count") ?? "0"),
     isBlocked: (id) => {
@@ -9461,7 +9485,7 @@ function rebuildToDisk(paths, Db) {
     let result;
     try {
       db.exec("BEGIN");
-      result = log && log.st.size > 0 ? scanRange(log.fd, 0, log.st.size, sqlSink(stmts), shownLog(paths), 0, 0) : { upto: 0, lineCount: 0, runsSeen: 0, lastLineStart: 0, lastLineRaw: "" };
+      result = log && log.st.size > 0 ? scanRange(log.fd, 0, log.st.size, sqlSink(stmts), shownLog(paths), 0, 0) : { upto: 0, lineCount: 0, maxRun: 0, lastLineStart: 0, lastLineRaw: "" };
     } finally {
       if (log) closeSync3(log.fd);
     }
@@ -9855,20 +9879,37 @@ function resolveTimeoutMs(env, fileConfig) {
 }
 var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 function resolveBaseURL(env, baseDefault, fileConfig) {
-  const raw = clean(env.TYPESAFE_BASE_URL) ?? fileConfig?.baseURL;
+  const fromEnv = clean(env.TYPESAFE_BASE_URL);
+  const raw = fromEnv ?? fileConfig?.baseURL;
   if (raw === void 0) return baseDefault;
+  const name = fromEnv === void 0 ? "config.baseURL" : "TYPESAFE_BASE_URL";
   let url;
   try {
     url = new URL(raw);
   } catch {
-    throw new JevConfigError(`\u2716 TYPESAFE_BASE_URL: "${raw}" is not a valid URL \u2192 use an https URL, e.g. https://api.example.com`, 2);
+    throw new JevConfigError(`\u2716 ${name}: "${raw}" is not a valid URL \u2192 use an https URL, e.g. https://api.example.com`, 2);
   }
   const local = LOCAL_HOSTS.has(url.hostname);
+  if (fromEnv === void 0 && !local && raw.replace(/\/+$/, "") !== baseDefault) {
+    throw new JevConfigError(`\u2716 config.baseURL: "${raw}" in .mm3/config.yaml is not this machine \u2192 remove it there; to use that host, set TYPESAFE_BASE_URL in your environment`, 2);
+  }
   if (url.protocol === "https:" || url.protocol === "http:" && local) return raw.replace(/\/+$/, "");
   throw new JevConfigError(
-    `\u2716 TYPESAFE_BASE_URL: "${raw}" is ${url.protocol.replace(":", "")}, not https \u2192 use https, or http only for localhost/127.0.0.1/[::1]`,
+    `\u2716 ${name}: "${raw}" is ${url.protocol.replace(":", "")}, not https \u2192 use https, or http only for localhost/127.0.0.1/[::1]`,
     2
   );
+}
+function configBaseURLProblem(baseURL) {
+  let problem;
+  for (const own of [DIRECT_BASE_URL, GATEWAY_BASE_URL]) {
+    try {
+      resolveBaseURL({}, own, { baseURL });
+      return void 0;
+    } catch (e) {
+      problem = e.message;
+    }
+  }
+  return problem;
 }
 function resolveJevConfig(env = process.env, deps = {}) {
   const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? PINNED_MODEL;
@@ -10651,8 +10692,12 @@ function runConfigLoad(paths, file, cwd, projectLine2, now = Date.now()) {
     };
   }
   const checked = checkConfigText(text);
-  if (checked.stops.length) {
-    return { exit: 2, text: `${checked.stops.map((s) => s.text).join("\n")}
+  const lines = checked.stops.map((s) => s.text);
+  const url = checked.overrides.baseURL;
+  const refused = !lines.length && url !== void 0 ? configBaseURLProblem(url) : void 0;
+  if (refused) lines.push(redact(refused));
+  if (lines.length) {
+    return { exit: 2, text: `${lines.join("\n")}
 not loaded: nothing was recorded
 \u2192 see: mm3 agent config
 ` };
@@ -10690,32 +10735,138 @@ not loaded: nothing was recorded
 import readline from "node:readline";
 
 // src/setup/plugin.ts
-import { existsSync as existsSync7, rmSync as rmSync2 } from "node:fs";
+import { existsSync as existsSync7, realpathSync as realpathSync2, rmSync as rmSync2 } from "node:fs";
 import os from "node:os";
+import path7 from "node:path";
+
+// src/setup/runner.ts
+import { execFileSync } from "node:child_process";
+
+// src/setup/npm-info.ts
+import { accessSync as accessSync2, constants as constants2, readFileSync as readFileSync10, statSync as statSync3 } from "node:fs";
 import path6 from "node:path";
+function findOnPath(name, env = process.env, platform = process.platform) {
+  const pathVar = env.PATH ?? env.Path ?? "";
+  const dirs = pathVar.split(path6.delimiter).filter(Boolean);
+  const exts = platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";") : [""];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path6.join(dir, name + ext);
+      try {
+        if (statSync3(candidate).isFile()) return candidate;
+      } catch {
+      }
+    }
+  }
+  return void 0;
+}
+function lockDirAbove(packageDir, sep) {
+  const segments = packageDir.split(sep);
+  const idx = segments.lastIndexOf("node_modules");
+  if (idx <= 0) return void 0;
+  return segments.slice(0, idx).join(sep);
+}
+function detectSelfSpec(packageDir, pkg, readFile = (f) => readFileSync10(f, "utf8")) {
+  const registry = { spec: `${pkg.name}@${pkg.version}`, kind: "registry" };
+  try {
+    const lockDir = lockDirAbove(packageDir, path6.sep);
+    if (!lockDir) return registry;
+    const lock = JSON.parse(readFile(path6.join(lockDir, "package-lock.json")));
+    const resolved = lock.packages?.[`node_modules/${pkg.name}`]?.resolved;
+    if (typeof resolved === "string" && resolved.startsWith("file:")) {
+      const rel = decodeURIComponent(resolved.slice("file:".length));
+      return { spec: path6.resolve(lockDir, rel), kind: "tarball" };
+    }
+  } catch {
+  }
+  return registry;
+}
+function isWritableDir(dir) {
+  try {
+    accessSync2(dir, constants2.W_OK);
+    return true;
+  } catch (e) {
+    if (e.code !== "ENOENT") return false;
+    const parent = path6.dirname(dir);
+    return parent === dir ? false : isWritableDir(parent);
+  }
+}
+function npmGlobalPrefix(runner) {
+  const r = runner("npm", ["config", "get", "prefix"]);
+  return r.status === 0 ? r.stdout.trim() || void 0 : void 0;
+}
+
+// src/setup/runner.ts
+var DEFAULT_TIMEOUT_MS2 = 5e3;
+var INSTALL_TIMEOUT_MS = 5 * 6e4;
+function spawnPlan(cmd, args2, platform = process.platform, env = process.env) {
+  if (platform !== "win32") return { file: cmd, args: [...args2] };
+  const found = findOnPath(cmd, env, platform);
+  if (!found || !/\.(cmd|bat)$/iu.test(found)) return { file: found ?? cmd, args: [...args2] };
+  const words = [found, ...args2];
+  const bad = words.find((w) => /["%\r\n]/u.test(w));
+  if (bad !== void 0) return { refused: `cannot pass ${JSON.stringify(bad)} to ${cmd} through cmd.exe (it holds a quote, % or line break) \u2192 run the command yourself` };
+  const line3 = words.map((w) => `"${w.replace(/\\+$/u, "$&$&")}"`).join(" ");
+  return { file: env.ComSpec ?? env.COMSPEC ?? "cmd.exe", args: ["/d", "/v:off", "/s", "/c", `"${line3}"`], verbatim: true };
+}
+var makeRunner = (platform = process.platform, env = process.env) => (cmd, args2, opts = {}) => {
+  const plan = spawnPlan(cmd, args2, platform, env);
+  if ("refused" in plan) return { status: 1, stdout: "", stderr: plan.refused };
+  const timeout = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS2;
+  try {
+    const stdout = execFileSync(plan.file, plan.args, {
+      input: opts.input ?? "",
+      timeout,
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+      ...plan.verbatim ? { windowsVerbatimArguments: true } : {}
+    });
+    return { status: 0, stdout, stderr: "" };
+  } catch (e) {
+    const err2 = e;
+    const stderr = err2.code === "ETIMEDOUT" ? `timed out after ${timeout / 1e3} s` : err2.stderr ?? err2.message ?? "";
+    return { status: typeof err2.status === "number" ? err2.status : 1, stdout: err2.stdout ?? "", stderr };
+  }
+};
+var realRunner = makeRunner();
+
+// src/setup/plugin.ts
 var SCOPES = ["user", "project", "local"];
 var isScope = (v) => typeof v === "string" && SCOPES.includes(v);
-function walk(value, scopes, found) {
+function realDir(dir) {
+  let real2;
+  try {
+    real2 = realpathSync2.native(dir);
+  } catch {
+    real2 = path7.resolve(dir);
+  }
+  return process.platform === "win32" ? real2.toLowerCase() : real2;
+}
+function isElsewhere(obj, here) {
+  if (obj.scope !== "project" && obj.scope !== "local") return false;
+  return typeof obj.projectPath === "string" && !here.has(realDir(obj.projectPath));
+}
+function walk(value, scopes, found, here) {
   if (Array.isArray(value)) {
-    for (const v of value) walk(v, scopes, found);
+    for (const v of value) walk(v, scopes, found, here);
     return;
   }
   if (!value || typeof value !== "object") return;
   const obj = value;
   const name = typeof obj.name === "string" ? obj.name : typeof obj.id === "string" ? obj.id : "";
-  if (name === "mm3" || name.startsWith("mm3@")) {
+  if ((name === "mm3" || name.startsWith("mm3@")) && !isElsewhere(obj, here)) {
     found.any = true;
     if (isScope(obj.scope)) scopes.add(obj.scope);
   }
-  for (const v of Object.values(obj)) walk(v, scopes, found);
+  for (const v of Object.values(obj)) walk(v, scopes, found, here);
 }
-function pluginStatus(runner) {
+function pluginStatus(runner, projectDirs2 = [process.cwd()]) {
   const r = runner("claude", ["plugin", "list", "--json"]);
   if (r.status !== 0) return { installed: false, scopes: [] };
   try {
     const scopes = /* @__PURE__ */ new Set();
     const found = { any: false };
-    walk(JSON.parse(r.stdout), scopes, found);
+    walk(JSON.parse(r.stdout), scopes, found, new Set(projectDirs2.map(realDir)));
     return { installed: found.any, scopes: [...scopes] };
   } catch {
     return { installed: false, scopes: [] };
@@ -10725,12 +10876,13 @@ function marketplaceExists(runner) {
   const r = runner("claude", ["plugin", "marketplace", "list"]);
   return r.status === 0 && /\bmvp-scale\b/u.test(r.stdout);
 }
-var addMarketplace = (runner, packageDir) => runner("claude", ["plugin", "marketplace", "add", packageDir]);
-var installPlugin = (runner, scope) => runner("claude", ["plugin", "install", "mm3@mvp-scale", "--scope", scope]);
-var uninstallPlugin = (runner, scope) => runner("claude", ["plugin", "uninstall", "mm3@mvp-scale", ...scope ? ["--scope", scope] : []]);
-var removeMarketplace = (runner) => runner("claude", ["plugin", "marketplace", "remove", "mvp-scale"]);
+var change = (runner, args2) => runner("claude", ["plugin", ...args2], { timeoutMs: INSTALL_TIMEOUT_MS });
+var addMarketplace = (runner, packageDir) => change(runner, ["marketplace", "add", packageDir]);
+var installPlugin = (runner, scope) => change(runner, ["install", "mm3@mvp-scale", "--scope", scope]);
+var uninstallPlugin = (runner, scope) => change(runner, ["uninstall", "mm3@mvp-scale", ...scope ? ["--scope", scope] : []]);
+var removeMarketplace = (runner) => change(runner, ["marketplace", "remove", "mvp-scale"]);
 function pluginCacheDir(homeDir = os.homedir()) {
-  return path6.join(homeDir, ".claude", "plugins", "cache", "mvp-scale");
+  return path7.join(homeDir, ".claude", "plugins", "cache", "mvp-scale");
 }
 function removePluginCacheDir(homeDir = os.homedir()) {
   const dir = pluginCacheDir(homeDir);
@@ -11064,6 +11216,10 @@ function checkQuestion(v, n, out) {
   if (bad) out.add(field, `the ${kind} ${bad}`, "ask one short thing on one line");
   if (!(listKey in v)) return out.add(field, `a ${kind} needs ${listKey}:`, `add ${listKey}: [a, b]`);
   checkStringList(v[listKey], field, listKey, 2, kind === "scale" ? 10 : 8, out);
+  const labels = Array.isArray(v[listKey]) ? v[listKey] : [];
+  for (const label of labels) {
+    if (typeof label === "string" && redact(label) !== label) out.add(field, `${listKey.slice(0, -1)} "${clip(redact(label), 40)}" would be redacted before it is sent and stored`, "rename it");
+  }
 }
 function checkCategory(v, field, out) {
   const pass = v.pass;
@@ -11738,7 +11894,7 @@ function noteWithAlias(field) {
   return field.alias ? `${field.note ?? ""}${field.note ? " " : ""}(also: mdl.${field.alias})` : field.note ?? "";
 }
 function mdlCard(mdlFields = MDL_FIELDS) {
-  const [why, area, stage, change, risk, problem, uses, blast, touches] = mdlFields;
+  const [why, area, stage, change2, risk, problem, uses, blast, touches] = mdlFields;
   const blastValues = blast.values === BLASTS ? BLAST_CARD_ORDER : closedValues(blast).slice(0, -1);
   return [
     `tool: mdl \u2014 optional, free, \u2264${MAX_MDL_LINES} lines. Flat keys; the only nesting is a list.`,
@@ -11748,7 +11904,7 @@ function mdlCard(mdlFields = MDL_FIELDS) {
     `  why      ${closedValues(why).slice(0, -1).join(" | ")}${why.alias ? `  (also: mdl.${why.alias})` : ""}`,
     `  area     ${closedValues(area).slice(0, -1).join(" | ")}          (list \u2264${area.maxList}; ${noteWithAlias(area)})`,
     `  stage    ${closedValues(stage).slice(0, -1).join(" | ")}   (${noteWithAlias(stage)})`,
-    `  change   ${closedValues(change).slice(0, -1).join(" | ")}   (${noteWithAlias(change)})`,
+    `  change   ${closedValues(change2).slice(0, -1).join(" | ")}   (${noteWithAlias(change2)})`,
     `  risk     ${closedValues(risk).slice(0, -1).join(" | ")}         ${noteWithAlias(risk)}`,
     `  problem  ${noteWithAlias(problem)}`,
     `  uses     ${noteWithAlias(uses)}`,
@@ -11923,18 +12079,18 @@ function runMcpServer(io, runOne, serverVersion) {
 }
 
 // src/setup/env-file.ts
-import { chmodSync, closeSync as closeSync4, fchmodSync, fstatSync as fstatSync4, mkdirSync as mkdirSync4, openSync as openSync4, readFileSync as readFileSync10, rmSync as rmSync3, writeFileSync as writeFileSync5 } from "node:fs";
+import { chmodSync, closeSync as closeSync4, fchmodSync, fstatSync as fstatSync4, mkdirSync as mkdirSync4, openSync as openSync4, readFileSync as readFileSync11, rmSync as rmSync3, writeFileSync as writeFileSync5 } from "node:fs";
 import os2 from "node:os";
-import path7 from "node:path";
+import path8 from "node:path";
 var ALLOWED_NAMES = ["TYPESAFE_API_KEY", "AI_GATEWAY_API_KEY", "TYPESAFE_BASE_URL", "JEV_MODEL", "JEV_GATEWAY_MODEL", "MM3_PROVIDER"];
 var isAllowedName = (s) => ALLOWED_NAMES.includes(s);
 var EXPORT_LINE = /^\s*export\s+([A-Za-z_][A-Za-z0-9_]*)='([^']*)'\s*$/u;
 function mm3ConfigDir(env = process.env) {
   const xdg = env.XDG_CONFIG_HOME?.trim();
-  return xdg ? path7.join(xdg, "mm3") : path7.join(os2.homedir(), ".config", "mm3");
+  return xdg ? path8.join(xdg, "mm3") : path8.join(os2.homedir(), ".config", "mm3");
 }
 function envFilePath(env = process.env) {
-  return path7.join(mm3ConfigDir(env), "env");
+  return path8.join(mm3ConfigDir(env), "env");
 }
 function readEnvFile(file) {
   let mode;
@@ -11943,7 +12099,7 @@ function readEnvFile(file) {
   try {
     fd = openSync4(file, "r");
     mode = fstatSync4(fd).mode & 511;
-    raw = readFileSync10(fd, "utf8");
+    raw = readFileSync11(fd, "utf8");
   } catch {
     return void 0;
   } finally {
@@ -11966,7 +12122,7 @@ function readEnvFile(file) {
 var canQuote = (value) => !value.includes("'");
 function readLines(file) {
   try {
-    return readFileSync10(file, "utf8").split("\n");
+    return readFileSync11(file, "utf8").split("\n");
   } catch (e) {
     if (isAbsent(e)) return void 0;
     throw e;
@@ -11983,7 +12139,7 @@ function writeSecret(file, text) {
 }
 function setEnvFileValue(file, name, value) {
   if (!canQuote(value)) throw new Error(`env-file: "${name}"'s value contains a single quote, which this file format can't represent`);
-  const dir = path7.dirname(file);
+  const dir = path8.dirname(file);
   mkdirSync4(dir, { recursive: true });
   chmodSync(dir, 448);
   const existing = readLines(file) ?? [];
@@ -12086,28 +12242,346 @@ function removeStoredKey(runner, platform, env) {
   return { removed };
 }
 
+// src/evidence/git.ts
+import { spawnSync } from "node:child_process";
+import { closeSync as closeSync6, existsSync as existsSync8, fstatSync as fstatSync6, openSync as openSync6, readFileSync as readFileSync13, realpathSync as realpathSync4 } from "node:fs";
+import path11 from "node:path";
+
+// src/evidence/code.ts
+import { closeSync as closeSync5, fstatSync as fstatSync5, openSync as openSync5, readFileSync as readFileSync12, realpathSync as realpathSync3 } from "node:fs";
+import path10 from "node:path";
+
+// src/evidence/paths.ts
+import path9 from "node:path";
+var isOutside = (rel) => rel.startsWith("..") || path9.isAbsolute(rel);
+
+// src/evidence/code.ts
+var EVIDENCE_LIMITS = { perFileChars: DEFAULT_CONFIG.evidence.perItemChars, totalChars: DEFAULT_CONFIG.evidence.totalChars };
+var fmt = (n) => n.toLocaleString("en-US");
+var LINES = /^(\d+)(?:-(\d+))?$/;
+var TAIL = /:(\d+(?:-\d+)?)$/u;
+function lineRange(lines) {
+  const m2 = LINES.exec(lines);
+  if (!m2) return void 0;
+  const start = Number(m2[1]);
+  const end = m2[2] === void 0 ? start : Number(m2[2]);
+  return start >= 1 && start <= end ? { start, end } : void 0;
+}
+var KEY_BLOCK = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY-----|[\s\S]*)/g;
+function redactedRange(text, start, end) {
+  const blanked = text.replace(KEY_BLOCK, (block) => block.split("\n").map(() => "[redacted]").join("\n"));
+  const whole = redact(blanked);
+  const cut = (s) => s.split("\n").slice(start - 1, end).join("\n");
+  return whole.split("\n").length === text.split("\n").length ? cut(whole) : redact(cut(blanked));
+}
+function splitWhere(entry) {
+  const m2 = TAIL.exec(entry);
+  return m2 ? { path: entry.slice(0, m2.index), lines: m2[1] } : { path: entry };
+}
+function readCodeEvidence(root, where, opts = {}) {
+  const stopOnOversize = opts.stopOnOversize ?? true;
+  const caps = opts.limits ?? EVIDENCE_LIMITS;
+  const errors = [];
+  const notes = [];
+  const files = {};
+  let total = 0;
+  let cut = false;
+  for (const entry of where) {
+    const { path: rawPath, lines } = splitWhere(entry);
+    const full = path10.resolve(root, rawPath);
+    const rel = path10.relative(root, full);
+    const outside = `\u2716 mak.where: "${rawPath}" is outside the project \u2192 use a path inside the project`;
+    if (isOutside(rel)) {
+      errors.push(outside);
+      continue;
+    }
+    const range = lines ? lineRange(lines) : void 0;
+    if (lines && !range) {
+      errors.push(`\u2716 mak.where: "${entry}" has a bad line range \u2192 use start-end with 1 \u2264 start \u2264 end`);
+      continue;
+    }
+    let text;
+    let fd;
+    try {
+      if (isOutside(path10.relative(realpathSync3(root), realpathSync3(full)))) {
+        errors.push(outside);
+        continue;
+      }
+      fd = openSync5(full, "r");
+      if (fstatSync5(fd).isDirectory()) {
+        errors.push(`\u2716 mak.where: "${rawPath}" is a folder \u2192 name a file (scan covers folders)`);
+        continue;
+      }
+      text = readFileSync12(fd, "utf8");
+    } catch {
+      errors.push(`\u2716 mak.where: cannot read "${rawPath}" \u2192 check the path`);
+      continue;
+    } finally {
+      if (fd !== void 0) closeSync5(fd);
+    }
+    if (isBinary(text)) {
+      errors.push(`\u2716 mak.where: "${rawPath}" is not text (a picture or another binary file) \u2192 name source files; MM3 can't read pictures yet`);
+      continue;
+    }
+    const shown2 = `${rel.split(path10.sep).join("/")}${lines ? `:${lines}` : ""}`;
+    if (!range && !text.trim()) {
+      errors.push(`\u2716 mak.where: "${rawPath}" is blank \u2192 name a file that holds code`);
+      continue;
+    }
+    if (range) {
+      const all = text.split("\n");
+      const count = text.endsWith("\n") ? all.length - 1 : all.length;
+      if (range.start > count) {
+        errors.push(`\u2716 mak.where: "${entry}" starts past the end (the file has ${fmt(count)} lines) \u2192 name lines inside the file`);
+        continue;
+      }
+      if (all.slice(range.start - 1, range.end).join("").trim() === "") {
+        errors.push(`\u2716 mak.where: "${entry}" is blank \u2192 name lines that hold code`);
+        continue;
+      }
+      if (range.end > all.length) notes.push(`${shown2} goes past the end: the file has ${fmt(count)} lines`);
+    }
+    let body = range ? redactedRange(text, range.start, range.end) : redact(text);
+    if (body.length > caps.perFileChars) {
+      if (stopOnOversize) {
+        if (range) {
+          errors.push(`\u2716 mak.where: "${entry}" is ${fmt(range.end - range.start + 1)} lines, too big to send \u2192 narrow the range`);
+        } else {
+          errors.push(`\u2716 mak.where: "${rawPath}" is ${fmt(text.split("\n").length)} lines, too big to send whole \u2192 name a range (${rawPath}:start-end)`);
+        }
+        continue;
+      }
+      body = body.slice(0, caps.perFileChars);
+      cut = true;
+      notes.push(`${shown2} truncated to ${caps.perFileChars} chars`);
+    }
+    const room = caps.totalChars - total;
+    if (room <= 0) {
+      if (stopOnOversize) {
+        errors.push(`\u2716 mak.where: "${shown2}" doesn't fit \u2014 where: is over ${fmt(caps.totalChars)} chars total \u2192 send fewer paths or narrower ranges`);
+        continue;
+      }
+      notes.push(`${shown2} skipped: evidence limit reached`);
+      cut = true;
+      continue;
+    }
+    if (body.length > room) {
+      if (stopOnOversize) {
+        errors.push(`\u2716 mak.where: "${shown2}" doesn't fit \u2014 where: is over ${fmt(caps.totalChars)} chars total \u2192 send fewer paths or narrower ranges`);
+        continue;
+      }
+      body = body.slice(0, room);
+      cut = true;
+      notes.push(`${shown2} truncated: evidence limit reached`);
+    }
+    total += body.length;
+    files[shown2] = body;
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, evidence: { files, notes, ...cut ? { cut } : {} } };
+}
+
+// src/evidence/git.ts
+var GitError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "GitError";
+  }
+};
+var MAX_GIT_OUTPUT = 256 * 1024 * 1024;
+var FATAL = /fatal: (invalid object name|Path .* does not exist)/u;
+var WHOLE_FILE_NOTE = "reading whole files: line ranges may not match the parent run";
+var isGitOption = (ref) => ref.startsWith("-");
+function gitRootOf(dir, spawn) {
+  const result = spawn("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" });
+  const out = typeof result.stdout === "string" ? result.stdout.trim() : "";
+  if (result.status !== 0 || !out) return void 0;
+  return inCallersSpelling(dir, out);
+}
+function inCallersSpelling(dir, top) {
+  try {
+    const real2 = realpathSync4.native(dir);
+    if (real2 === dir) return top;
+    const rel = path11.relative(top, real2);
+    if (isOutside(rel)) return top;
+    return rel ? path11.resolve(dir, ...rel.split(path11.sep).map(() => "..")) : dir;
+  } catch {
+    return top;
+  }
+}
+function leavesProject(root, rel) {
+  if (!existsSync8(root)) return false;
+  let dir = path11.dirname(path11.resolve(root, rel.split(":")[0]));
+  while (!existsSync8(dir) && dir !== path11.dirname(dir)) dir = path11.dirname(dir);
+  try {
+    return isOutside(path11.relative(realpathSync4(root), realpathSync4(dir)));
+  } catch {
+    return true;
+  }
+}
+function firstWhereDir(root, wherePaths) {
+  const first = wherePaths.find((p) => !leavesProject(root, p));
+  if (!first) return root;
+  return path11.dirname(path11.resolve(root, first.split(":")[0]));
+}
+function resolveRefSha(root, ref, wherePaths, deps) {
+  if (ref !== "worktree" && isGitOption(ref)) return null;
+  const spawn = deps?.spawn ?? spawnSync;
+  const dir = firstWhereDir(root, wherePaths);
+  const gitRoot = gitRootOf(dir, spawn) ?? (wherePaths.length ? void 0 : root);
+  if (!gitRoot) return null;
+  const result = spawn("git", ["rev-parse", ref === "worktree" ? "HEAD" : ref], { cwd: gitRoot, encoding: "utf8" });
+  const out = typeof result.stdout === "string" ? result.stdout.trim() : "";
+  return result.status === 0 && out ? out : null;
+}
+function currentCommitSha(root, wherePaths = [], deps) {
+  return resolveRefSha(root, "worktree", wherePaths, deps);
+}
+function repoRootFor(root, wherePaths, deps) {
+  const spawn = deps?.spawn ?? spawnSync;
+  const dir = firstWhereDir(root, wherePaths);
+  return gitRootOf(dir, spawn) ?? (wherePaths.length ? void 0 : root);
+}
+function listFilesAtRef(repoRoot, ref, deps) {
+  if (isGitOption(ref)) return [];
+  const spawn = deps?.spawn ?? spawnSync;
+  const result = spawn("git", ["ls-tree", "-r", "-z", "--name-only", ref], { cwd: repoRoot, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT });
+  if (result.status !== 0 || typeof result.stdout !== "string") {
+    throw new GitError(`\u2716 mak.compare: git could not list the files at "${ref}" \u2192 use a branch, tag or commit of this repo`);
+  }
+  return result.stdout.split("\0").filter(Boolean);
+}
+function readFileAtRef(repoRoot, ref, relPath, deps) {
+  if (isGitOption(ref)) return void 0;
+  const spawn = deps?.spawn ?? spawnSync;
+  const result = spawn("git", ["show", `${ref}:${relPath}`], { cwd: repoRoot, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT });
+  const stderr = typeof result.stderr === "string" ? result.stderr : "";
+  if (result.status !== 0 || FATAL.test(stderr)) return void 0;
+  return typeof result.stdout === "string" ? result.stdout : void 0;
+}
+function keep(shown2, text, total, notes, caps) {
+  let body = redact(text);
+  if (body.length > caps.perFileChars) {
+    body = body.slice(0, caps.perFileChars);
+    notes.push(`${shown2} truncated to ${caps.perFileChars} chars`);
+  }
+  const room = caps.totalChars - total;
+  if (room <= 0) {
+    notes.push(`${shown2} skipped: evidence limit reached`);
+    return void 0;
+  }
+  if (body.length > room) {
+    body = body.slice(0, room);
+    notes.push(`${shown2} truncated: evidence limit reached`);
+  }
+  return { body, total: total + body.length };
+}
+function readGitEvidence(root, ref, field, paths, deps) {
+  if (ref !== "worktree" && isGitOption(ref)) {
+    return { ok: false, errors: [`\u2716 mak.compare.${field}: "${ref}" looks like an option, not a ref \u2192 use a branch, tag or commit`] };
+  }
+  const spawn = deps?.spawn ?? spawnSync;
+  const caps = deps?.limits ?? EVIDENCE_LIMITS;
+  const errors = [];
+  const notes = [];
+  const files = {};
+  let total = 0;
+  let read3 = false;
+  const blank = (rawPath) => `\u2716 mak.compare.${field}: "${rawPath}" is blank \u2192 compare a ref where it holds code`;
+  for (const rawPath of paths) {
+    const full = path11.resolve(root, rawPath);
+    const rel = path11.relative(root, full);
+    const outside = `\u2716 mak.compare.${field}: "${rawPath}" is outside the project \u2192 use a path inside the project`;
+    if (isOutside(rel)) {
+      errors.push(outside);
+      continue;
+    }
+    const shown2 = rel.split(path11.sep).join("/");
+    if (ref === "worktree") {
+      let text;
+      let fd;
+      try {
+        if (isOutside(path11.relative(realpathSync4(root), realpathSync4(full)))) {
+          errors.push(outside);
+          continue;
+        }
+        fd = openSync6(full, "r");
+        if (fstatSync6(fd).isDirectory()) {
+          errors.push(`\u2716 mak.compare.${field}: "${rawPath}" is a folder \u2192 name a file`);
+          continue;
+        }
+        text = readFileSync13(fd, "utf8");
+      } catch {
+        errors.push(`\u2716 mak.compare.${field}: cannot read "${rawPath}" \u2192 check the path`);
+        continue;
+      } finally {
+        if (fd !== void 0) closeSync6(fd);
+      }
+      if (!text.trim()) {
+        errors.push(blank(rawPath));
+        continue;
+      }
+      read3 = true;
+      const kept2 = keep(shown2, text, total, notes, caps);
+      if (kept2) {
+        files[shown2] = kept2.body;
+        total = kept2.total;
+      }
+      continue;
+    }
+    let onDisk = full;
+    while (!existsSync8(onDisk) && path11.dirname(onDisk) !== onDisk) onDisk = path11.dirname(onDisk);
+    if (existsSync8(root) && isOutside(path11.relative(realpathSync4(root), realpathSync4(onDisk)))) {
+      errors.push(outside);
+      continue;
+    }
+    const gitRoot = gitRootOf(path11.dirname(full), spawn) ?? root;
+    const gitRel = path11.relative(gitRoot, full).split(path11.sep).join("/");
+    const result = spawn("git", ["show", `${ref}:${gitRel}`], { cwd: gitRoot, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT });
+    const stderr = typeof result.stderr === "string" ? result.stderr : "";
+    if (result.status !== 0 || FATAL.test(stderr)) {
+      errors.push(`\u2716 mak.compare.${field}: "${ref}" not found by git (or the path doesn't exist there) \u2192 check the ref and the path`);
+      continue;
+    }
+    const content = typeof result.stdout === "string" ? result.stdout : "";
+    if (!content.trim()) {
+      errors.push(blank(rawPath));
+      continue;
+    }
+    read3 = true;
+    const kept = keep(shown2, content, total, notes, caps);
+    if (kept) {
+      files[shown2] = kept.body;
+      total = kept.total;
+    }
+  }
+  if (errors.length) return { ok: false, errors };
+  const cut = notes.length > 0;
+  if (read3) notes.push(WHOLE_FILE_NOTE);
+  return { ok: true, files, notes, cut };
+}
+
 // src/setup/init.ts
-import { existsSync as existsSync13, lstatSync as lstatSync2, mkdirSync as mkdirSync7, readFileSync as readFileSync18, readlinkSync, realpathSync as realpathSync3, writeFileSync as writeFileSync8 } from "node:fs";
-import path15 from "node:path";
+import { existsSync as existsSync14, lstatSync as lstatSync2, mkdirSync as mkdirSync7, readFileSync as readFileSync20, readlinkSync, realpathSync as realpathSync6, writeFileSync as writeFileSync8 } from "node:fs";
+import path18 from "node:path";
 
 // src/verbs/doctor.ts
 var import_yaml4 = __toESM(require_dist(), 1);
-import { existsSync as existsSync11, readFileSync as readFileSync15, realpathSync as realpathSync2 } from "node:fs";
-import path12 from "node:path";
+import { existsSync as existsSync12, readFileSync as readFileSync17, realpathSync as realpathSync5 } from "node:fs";
+import path15 from "node:path";
 
 // src/setup/agents-status.ts
-import { existsSync as existsSync9, readFileSync as readFileSync12 } from "node:fs";
-import path9 from "node:path";
+import { existsSync as existsSync10, readFileSync as readFileSync15 } from "node:fs";
+import path13 from "node:path";
 
 // src/setup/agents-file.ts
-import { existsSync as existsSync8, readFileSync as readFileSync11 } from "node:fs";
-import path8 from "node:path";
+import { existsSync as existsSync9, readFileSync as readFileSync14 } from "node:fs";
+import path12 from "node:path";
 var AGENTS_OPEN = "<!-- mm3:agents -->";
 var AGENTS_CLOSE = "<!-- /mm3:agents -->";
 var AGENTS_FILE = "AGENTS.md";
 var CLAUDE_FILES = [
   { rel: "CLAUDE.md", importLine: "@AGENTS.md" },
-  { rel: path8.join(".claude", "CLAUDE.md"), importLine: "@../AGENTS.md" }
+  { rel: path12.join(".claude", "CLAUDE.md"), importLine: "@../AGENTS.md" }
 ];
 var agentsBlock = () => `${AGENTS_OPEN}
 ${AGENT_POINTER2}
@@ -12121,8 +12595,8 @@ function findBlock(text) {
   return { start: open, end: close + AGENTS_CLOSE.length };
 }
 var read = (root, rel) => {
-  const p = path8.join(root, rel);
-  return existsSync8(p) ? readFileSync11(p, "utf8") : void 0;
+  const p = path12.join(root, rel);
+  return existsSync9(p) ? readFileSync14(p, "utf8") : void 0;
 };
 var endWithNewline = (s) => s === "" || s.endsWith("\n") ? s : `${s}
 `;
@@ -12161,11 +12635,11 @@ function planAgents(root) {
 }
 
 // src/setup/agents-status.ts
-var read2 = (file) => existsSync9(file) ? readFileSync12(file, "utf8") : void 0;
+var read2 = (file) => existsSync10(file) ? readFileSync15(file, "utf8") : void 0;
 function agentsState(root) {
-  const agents = read2(path9.join(root, AGENTS_FILE));
+  const agents = read2(path13.join(root, AGENTS_FILE));
   if (agents === void 0 || typeof findBlock(agents) === "string") return "no-block";
-  const texts = CLAUDE_FILES.map(({ rel }) => read2(path9.join(root, rel)));
+  const texts = CLAUDE_FILES.map(({ rel }) => read2(path13.join(root, rel)));
   if (texts.every((t) => t === void 0) || texts.some((t) => t !== void 0 && !importsAgents(t))) return "claude-md-no-import";
   return "ok";
 }
@@ -12184,10 +12658,10 @@ function agentsNote(paths) {
 }
 
 // src/setup/install-record.ts
-import { existsSync as existsSync10, mkdirSync as mkdirSync5, readFileSync as readFileSync13, rmSync as rmSync4, writeFileSync as writeFileSync6 } from "node:fs";
-import path10 from "node:path";
+import { existsSync as existsSync11, mkdirSync as mkdirSync5, readFileSync as readFileSync16, rmSync as rmSync4, writeFileSync as writeFileSync6 } from "node:fs";
+import path14 from "node:path";
 function installRecordPath(env = process.env) {
-  return path10.join(mm3ConfigDir(env), "install.json");
+  return path14.join(mm3ConfigDir(env), "install.json");
 }
 function isInstallRecord(v) {
   if (!v || typeof v !== "object") return false;
@@ -12196,9 +12670,9 @@ function isInstallRecord(v) {
 }
 function readInstallRecord(env = process.env) {
   const file = installRecordPath(env);
-  if (!existsSync10(file)) return void 0;
+  if (!existsSync11(file)) return void 0;
   try {
-    const parsed = JSON.parse(readFileSync13(file, "utf8"));
+    const parsed = JSON.parse(readFileSync16(file, "utf8"));
     return isInstallRecord(parsed) ? parsed : void 0;
   } catch {
     return void 0;
@@ -12206,67 +12680,13 @@ function readInstallRecord(env = process.env) {
 }
 function writeInstallRecord(env, record2) {
   const file = installRecordPath(env);
-  mkdirSync5(path10.dirname(file), { recursive: true });
+  mkdirSync5(path14.dirname(file), { recursive: true });
   writeFileSync6(file, `${JSON.stringify(record2, null, 2)}
 `);
 }
 function clearInstallRecord(env = process.env) {
   const file = installRecordPath(env);
-  if (existsSync10(file)) rmSync4(file, { force: true });
-}
-
-// src/setup/npm-info.ts
-import { accessSync as accessSync2, constants as constants2, readFileSync as readFileSync14, statSync as statSync3 } from "node:fs";
-import path11 from "node:path";
-function findOnPath(name, env = process.env, platform = process.platform) {
-  const pathVar = env.PATH ?? env.Path ?? "";
-  const dirs = pathVar.split(path11.delimiter).filter(Boolean);
-  const exts = platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";") : [""];
-  for (const dir of dirs) {
-    for (const ext of exts) {
-      const candidate = path11.join(dir, name + ext);
-      try {
-        if (statSync3(candidate).isFile()) return candidate;
-      } catch {
-      }
-    }
-  }
-  return void 0;
-}
-function lockDirAbove(packageDir, sep) {
-  const segments = packageDir.split(sep);
-  const idx = segments.lastIndexOf("node_modules");
-  if (idx <= 0) return void 0;
-  return segments.slice(0, idx).join(sep);
-}
-function detectSelfSpec(packageDir, pkg, readFile = (f) => readFileSync14(f, "utf8")) {
-  const registry = { spec: `${pkg.name}@${pkg.version}`, kind: "registry" };
-  try {
-    const lockDir = lockDirAbove(packageDir, path11.sep);
-    if (!lockDir) return registry;
-    const lock = JSON.parse(readFile(path11.join(lockDir, "package-lock.json")));
-    const resolved = lock.packages?.[`node_modules/${pkg.name}`]?.resolved;
-    if (typeof resolved === "string" && resolved.startsWith("file:")) {
-      const rel = decodeURIComponent(resolved.slice("file:".length));
-      return { spec: path11.resolve(lockDir, rel), kind: "tarball" };
-    }
-  } catch {
-  }
-  return registry;
-}
-function isWritableDir(dir) {
-  try {
-    accessSync2(dir, constants2.W_OK);
-    return true;
-  } catch (e) {
-    if (e.code !== "ENOENT") return false;
-    const parent = path11.dirname(dir);
-    return parent === dir ? false : isWritableDir(parent);
-  }
-}
-function npmGlobalPrefix(runner) {
-  const r = runner("npm", ["config", "get", "prefix"]);
-  return r.status === 0 ? r.stdout.trim() || void 0 : void 0;
+  if (existsSync11(file)) rmSync4(file, { force: true });
 }
 
 // src/contract/read.ts
@@ -12289,6 +12709,40 @@ function stripComment(line3) {
     else if (c === "#" && (i === 0 || /\s/u.test(line3[i - 1]))) return line3.slice(0, i);
   }
   return line3;
+}
+function cutShort(src, node, column) {
+  if (!(0, import_yaml3.isScalar)(node) || node.type !== "PLAIN" || !node.range) return false;
+  const tail = src.slice(node.range[1], node.range[1] + 400);
+  const same = /^([ \t]+)#([^\r\n]*)/u.exec(tail);
+  if (same) return !(/^[ \t]+(required|optional)\b/u.test(same[2]) || same[1].length > 1 && /^(?:[ \t]|$)/u.test(same[2]));
+  const below = /^[ \t]*\r?\n([ \t]*)#\S/u.exec(tail);
+  return below !== null && below[1].length > column;
+}
+var columnOf = (src, at) => at - (src.lastIndexOf("\n", at - 1) + 1);
+function cutStops(src, mak) {
+  if (!(0, import_yaml3.isMap)(mak)) return [];
+  const stops = /* @__PURE__ */ new Set();
+  const items = (layer, seq) => {
+    if (!(0, import_yaml3.isSeq)(seq)) return;
+    for (const entry of seq.items) {
+      const column = (0, import_yaml3.isNode)(entry) && entry.range ? columnOf(src, entry.range[0]) : 0;
+      const stop2 = `\u2716 mak.over.${clip(layer, 20)}: " #" starts a comment, so an item is cut short \u2192 put it in "quotes"`;
+      if (cutShort(src, entry, column)) stops.add(stop2);
+      if (!(0, import_yaml3.isMap)(entry)) continue;
+      for (const { key: key2, value } of entry.items) {
+        const name = String((0, import_yaml3.isScalar)(key2) ? key2.value : key2);
+        if (name === "name" && cutShort(src, value, column)) stops.add(stop2);
+        items(name, value);
+        if ((0, import_yaml3.isMap)(value)) for (const child of value.items) items(String((0, import_yaml3.isScalar)(child.key) ? child.key.value : child.key), child.value);
+      }
+    }
+  };
+  for (const { key: key2, value } of mak.items) {
+    const name = (0, import_yaml3.isScalar)(key2) ? key2.value : key2;
+    if (name === "goal" && (0, import_yaml3.isScalar)(key2) && key2.range && cutShort(src, value, columnOf(src, key2.range[0]))) stops.add('\u2716 mak.goal: " #" starts a comment, so the goal is cut short \u2192 put the whole value in "quotes"');
+    if (name === "over" && (0, import_yaml3.isMap)(value)) for (const layer of value.items) items(String((0, import_yaml3.isScalar)(layer.key) ? layer.key.value : layer.key), layer.value);
+  }
+  return [...stops];
 }
 function scanLines(src) {
   const stops = [];
@@ -12344,9 +12798,9 @@ function readRequestText(text) {
   const src = text.replace(/^﻿/u, "");
   if (!src.trim()) return { ok: false, stops: [`\u2716 request: empty \u2192 start with "mak:" ${SKELETON}`] };
   if (/^\s*mm3\s+\w+\s+L\d/u.test(src)) return { ok: false, stops: [`\u2716 request: this is the old text format \u2192 send YAML ${SKELETON}`] };
-  const scanned = scanLines(src);
-  if (scanned.length) return { ok: false, stops: capStops(scanned) };
   const doc = (0, import_yaml3.parseDocument)(src, { version: "1.2", schema: "core", uniqueKeys: true });
+  const scanned = [...cutStops(src, doc.get("mak", true)), ...scanLines(src)];
+  if (scanned.length) return { ok: false, stops: capStops(scanned) };
   const first = doc.errors[0];
   if (first) return { ok: false, stops: [describeParseError(src.split(/\r?\n/u), first.code, first.linePos?.[0]?.line ?? 1)] };
   let value;
@@ -12868,14 +13322,14 @@ function keyLine(env, config, deps) {
 }
 function versionOnPath(bin) {
   try {
-    let dir = path12.dirname(realpathSync2(bin));
+    let dir = path15.dirname(realpathSync5(bin));
     for (let i = 0; i < 6; i++) {
-      const pj = path12.join(dir, "package.json");
-      if (existsSync11(pj)) {
-        const meta = JSON.parse(readFileSync15(pj, "utf8"));
+      const pj = path15.join(dir, "package.json");
+      if (existsSync12(pj)) {
+        const meta = JSON.parse(readFileSync17(pj, "utf8"));
         return meta.name === "@mvpscale/mm3" ? meta.version : void 0;
       }
-      const up = path12.dirname(dir);
+      const up = path15.dirname(dir);
       if (up === dir) return void 0;
       dir = up;
     }
@@ -12905,16 +13359,22 @@ function cliLine(env, platform, version) {
   const detail = record2.mode === "local" ? `project ${record2.projectDir ?? "?"}` : `npm prefix ${record2.npmPrefix ?? "?"}`;
   return `${shown2} \xB7 installed ${flag} (${detail})${mismatch}`;
 }
-function pluginLine(deps) {
-  const status = deps.runner ? pluginStatus(deps.runner) : { installed: false, scopes: [] };
+function projectDirs(paths) {
+  const cwd = process.cwd();
+  if (!paths) return [cwd];
+  const sub = path15.relative(paths.root, cwd);
+  return sub.startsWith("..") || path15.isAbsolute(sub) ? [paths.root] : [paths.root, cwd];
+}
+function pluginLine(here, deps) {
+  const status = deps.runner ? pluginStatus(deps.runner, here) : { installed: false, scopes: [] };
   if (!status.installed) return 'not installed \u2192 "mm3 init --claude"';
   const scopes = status.scopes;
   const scope = scopes[0] ?? "user";
   const userOnly = scopes.length === 1 && scope === "user";
   return `mm3@mvp-scale \xB7 ${scope} scope${userOnly ? ' (every project) \u2192 for just this one, "mm3 init --scope project"' : ""}`;
 }
-function projectLine(root, deps) {
-  const status = deps.runner ? pluginStatus(deps.runner) : { installed: false, scopes: [] };
+function projectLine(root, here, deps) {
+  const status = deps.runner ? pluginStatus(deps.runner, here) : { installed: false, scopes: [] };
   const scopes = status.scopes;
   const enabled = scopes.includes("project") || scopes.includes("user") || scopes.includes("local");
   return `${root} \xB7 plugin enabled here: ${enabled ? "yes" : "no"}`;
@@ -12980,14 +13440,14 @@ function runDoctorFile(text) {
 function runDoctor(env, paths, nodeVersion = process.version, deps = {}) {
   let config;
   try {
-    config = resolveJevConfig(env, { resolveStored: deps.resolveStored });
+    config = resolveJevConfig(env, { resolveStored: deps.resolveStored, fileConfig: classifierFileConfig(resolveConfig(paths, env).config) });
   } catch (e) {
     if (e instanceof JevConfigError) return { exit: 2, text: `${e.message}
 ` };
     throw e;
   }
   const who = identityFor(env, config);
-  const project = paths ? projectLine(relativeToCwd(process.cwd(), paths.root) || ".", deps) : "none";
+  const project = paths ? projectLine(relativeToCwd(process.cwd(), paths.root) || ".", projectDirs(paths), deps) : "none";
   const { value: key2, note: keyNote } = keyLine(env, config, deps);
   const notes = [
     "free: no call, no spend",
@@ -13010,7 +13470,7 @@ function runDoctor(env, paths, nodeVersion = process.version, deps = {}) {
         ["node", doctorNodeValue(nodeVersion)],
         ["index", nodeVersionOk(nodeVersion) ? sqliteAvailable() ? "node:sqlite" : "unavailable (unexpected on Node 22.13+)" : DOCTOR_INDEX_TOO_OLD],
         ["cli", cliLine(env, deps.platform ?? process.platform, deps.version)],
-        ["plugin", pluginLine(deps)],
+        ["plugin", pluginLine(projectDirs(paths), deps)],
         ...deps.pluginInstall && deps.version ? [["versions", versionsLine(deps.version, deps.pluginInstall)]] : [],
         ...paths ? [["agents", agentsDoctorValue(paths.root)]] : [],
         ["config", configField(paths)]
@@ -13068,20 +13528,20 @@ async function confirm(promptText, defaultYes, io) {
 }
 
 // src/setup/standalone.ts
-import { chmodSync as chmodSync2, copyFileSync, existsSync as existsSync12, lstatSync, mkdirSync as mkdirSync6, readdirSync as readdirSync2, readFileSync as readFileSync17, renameSync as renameSync3, rmSync as rmSync5, rmdirSync, writeFileSync as writeFileSync7 } from "node:fs";
+import { chmodSync as chmodSync2, copyFileSync, existsSync as existsSync13, lstatSync, mkdirSync as mkdirSync6, readdirSync as readdirSync2, readFileSync as readFileSync19, renameSync as renameSync3, rmSync as rmSync5, rmdirSync, writeFileSync as writeFileSync7 } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
-import path14 from "node:path";
+import path17 from "node:path";
 
 // src/util/embedded.ts
-import { readFileSync as readFileSync16 } from "node:fs";
-import path13 from "node:path";
+import { readFileSync as readFileSync18 } from "node:fs";
+import path16 from "node:path";
 function embeddedFiles() {
   return typeof __MM3_EMBEDDED__ === "undefined" ? void 0 : __MM3_EMBEDDED__;
 }
 var isStandalone = () => embeddedFiles() !== void 0;
 function readPackageFile(packageDir, ...segments) {
   const embedded = embeddedFiles();
-  if (embedded === void 0) return readFileSync16(path13.join(packageDir, ...segments), "utf8");
+  if (embedded === void 0) return readFileSync18(path16.join(packageDir, ...segments), "utf8");
   const text = embedded[segments.join("/")];
   if (text === void 0) throw new Error(`${segments.join("/")} is not embedded in this build`);
   return text;
@@ -13109,9 +13569,9 @@ function runEmbeddedHook() {
 // src/setup/standalone.ts
 var PLUGIN_ROOTS = ["skills"];
 var MANIFESTS = [".claude-plugin/marketplace.json", ".claude-plugin/plugin.json", "hooks/hooks.json"];
-var standaloneBinPath = (homeDir, platform = process.platform) => path14.join(homeDir, ".local", "bin", platform === "win32" ? "mm3.exe" : "mm3");
-var standalonePluginDir = (homeDir) => path14.join(homeDir, ".local", "share", "mm3", "plugin");
-var sha = (file) => createHash3("sha256").update(readFileSync17(file)).digest("hex");
+var standaloneBinPath = (homeDir, platform = process.platform) => path17.join(homeDir, ".local", "bin", platform === "win32" ? "mm3.exe" : "mm3");
+var standalonePluginDir = (homeDir) => path17.join(homeDir, ".local", "share", "mm3", "plugin");
+var sha = (file) => createHash3("sha256").update(readFileSync19(file)).digest("hex");
 function pluginFiles(binPath) {
   const files = { ...embeddedUnder(".claude-plugin") };
   const hookList = embeddedUnder("hooks")["hooks/hooks.json"];
@@ -13133,27 +13593,27 @@ function pluginFiles(binPath) {
   return files;
 }
 function listFiles(dir, base = dir) {
-  if (!existsSync12(dir)) return [];
-  return readdirSync2(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? listFiles(path14.join(dir, e.name), base) : [path14.relative(base, path14.join(dir, e.name)).split(path14.sep).join("/")]);
+  if (!existsSync13(dir)) return [];
+  return readdirSync2(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? listFiles(path17.join(dir, e.name), base) : [path17.relative(base, path17.join(dir, e.name)).split(path17.sep).join("/")]);
 }
 function syncDir(dir, files) {
   let changed = 0;
   for (const [rel, text] of Object.entries(files)) {
-    const file = path14.join(dir, ...rel.split("/"));
+    const file = path17.join(dir, ...rel.split("/"));
     let current;
     try {
-      current = readFileSync17(file, "utf8");
+      current = readFileSync19(file, "utf8");
     } catch {
       current = void 0;
     }
     if (current === text) continue;
-    mkdirSync6(path14.dirname(file), { recursive: true });
+    mkdirSync6(path17.dirname(file), { recursive: true });
     writeFileSync7(file, text);
     changed += 1;
   }
   for (const rel of listFiles(dir)) {
     if (files[rel] === void 0) {
-      rmSync5(path14.join(dir, ...rel.split("/")), { force: true });
+      rmSync5(path17.join(dir, ...rel.split("/")), { force: true });
       changed += 1;
     }
   }
@@ -13161,15 +13621,15 @@ function syncDir(dir, files) {
   return changed;
 }
 function pruneEmpty(dir) {
-  if (!existsSync12(dir)) return;
-  for (const e of readdirSync2(dir, { withFileTypes: true })) if (e.isDirectory()) pruneEmpty(path14.join(dir, e.name));
+  if (!existsSync13(dir)) return;
+  for (const e of readdirSync2(dir, { withFileTypes: true })) if (e.isDirectory()) pruneEmpty(path17.join(dir, e.name));
   if (readdirSync2(dir).length === 0) rmdirSync(dir);
 }
 function installBinary(self, target, installedVersion, version) {
   try {
-    const exists = existsSync12(target);
+    const exists = existsSync13(target);
     if (exists && sha(target) === sha(self)) return { status: "already", text: `already installed as ${target} (${version})` };
-    mkdirSync6(path14.dirname(target), { recursive: true });
+    mkdirSync6(path17.dirname(target), { recursive: true });
     const tmp = `${target}.tmp-${process.pid}`;
     copyFileSync(self, tmp);
     chmodSync2(tmp, 493);
@@ -13203,10 +13663,10 @@ function removeStandalone(binPath, pluginDir) {
       rmSync5(target, { recursive: true, force: true });
     } catch {
     }
-    if (existsSync12(target)) left.push(target);
+    if (existsSync13(target)) left.push(target);
   }
-  const share = path14.dirname(pluginDir);
-  if (existsSync12(share) && readdirSync2(share).length === 0) rmdirSync(share);
+  const share = path17.dirname(pluginDir);
+  if (existsSync13(share) && readdirSync2(share).length === 0) rmdirSync(share);
   return left;
 }
 
@@ -13218,19 +13678,24 @@ var firstLine = (s) => s.trim().split("\n")[0] ?? "";
 function failed(what, r, fallback) {
   const missing = /spawnSync (\S+) ENOENT/.exec(r.stderr)?.[1];
   if (missing) return `${what} failed (${missing} was not found on PATH) \u2192 install ${missing === "npm" ? "Node.js, which includes npm" : missing}, then re-run "mm3 init"`;
+  if (r.stderr.startsWith("timed out")) return `${what} ${r.stderr} \u2192 check the network, then re-run "mm3 init"`;
   return `${what} failed \u2192 ${firstLine(r.stderr) || fallback}`;
 }
-var insideGitProject = (cwd) => existsSync13(path15.join(cwd, ".git"));
+var insideGitProject = (cwd) => existsSync14(path18.join(cwd, ".git"));
 function isPackageBin(binPath, pkgName) {
   try {
-    let dir = path15.dirname(realpathSync3(binPath));
+    if (/\.(cmd|bat)$/iu.test(binPath)) {
+      const target = readFileSync20(binPath, "utf8").replaceAll("\\", "/");
+      if (target.includes(`node_modules/${pkgName}/`) || target.includes(`/../${pkgName}/`)) return true;
+    }
+    let dir = path18.dirname(realpathSync6(binPath));
     for (let i = 0; i < 6; i++) {
-      const pj = path15.join(dir, "package.json");
-      if (existsSync13(pj)) {
-        const meta = JSON.parse(readFileSync18(pj, "utf8"));
+      const pj = path18.join(dir, "package.json");
+      if (existsSync14(pj)) {
+        const meta = JSON.parse(readFileSync20(pj, "utf8"));
         return meta.name === pkgName;
       }
-      const up = path15.dirname(dir);
+      const up = path18.dirname(dir);
       if (up === dir) return false;
       dir = up;
     }
@@ -13240,11 +13705,11 @@ function isPackageBin(binPath, pkgName) {
   return false;
 }
 function defaultMode(cwd, prefixWritable) {
-  if (existsSync13(path15.join(cwd, "package.json"))) return "local";
+  if (existsSync14(path18.join(cwd, "package.json"))) return "local";
   return prefixWritable ? "global" : "user";
 }
 function isNpxCache(binPath) {
-  return binPath.split(path15.sep).includes("_npx");
+  return binPath.split(path18.sep).includes("_npx");
 }
 function npmCopy(ctx) {
   const bin = standaloneBinPath(ctx.homeDir, ctx.platform);
@@ -13255,13 +13720,13 @@ function npmCopy(ctx) {
   const onPath = findOnPath("mm3", ctx.env, ctx.platform);
   if (onPath && !isNpxCache(onPath) && isPackageBin(onPath, ctx.pkg.name)) return onPath;
   const record2 = readInstallRecord(ctx.env);
-  if (record2?.mode === "local" && record2.projectDir && existsSync13(path15.join(record2.projectDir, "node_modules", ".bin", "mm3"))) return `npx mm3 in ${record2.projectDir}`;
+  if (record2?.mode === "local" && record2.projectDir && existsSync14(path18.join(record2.projectDir, "node_modules", ".bin", "mm3"))) return `npx mm3 in ${record2.projectDir}`;
   return void 0;
 }
 function standaloneCopy(ctx) {
   const bin = standaloneBinPath(ctx.homeDir, ctx.platform);
   const record2 = readInstallRecord(ctx.env);
-  if (record2?.mode === "standalone" && existsSync13(record2.binPath ?? bin)) return record2.binPath ?? bin;
+  if (record2?.mode === "standalone" && existsSync14(record2.binPath ?? bin)) return record2.binPath ?? bin;
   try {
     if (lstatSync2(bin).isFile() && !isPackageBin(bin, ctx.pkg.name)) return bin;
   } catch {
@@ -13288,8 +13753,8 @@ function placeStandalone(flags, ctx) {
   if (record2?.mode !== "standalone" || record2.binPath !== binPath || record2.version !== ctx.pkg.version) {
     writeInstallRecord(ctx.env, { mode: "standalone", binPath, pluginDir, version: ctx.pkg.version, installedAt: nowIso(ctx) });
   }
-  const bin = path15.dirname(binPath);
-  if (!(ctx.env.PATH ?? "").split(path15.delimiter).includes(bin)) lines.push(line("problem", "cli", `${bin} is not on PATH \u2192 add this to your shell profile: export PATH="${bin}:$PATH"`));
+  const bin = path18.dirname(binPath);
+  if (!(ctx.env.PATH ?? "").split(path18.delimiter).includes(bin)) lines.push(line("problem", "cli", `${bin} is not on PATH \u2192 add this to your shell profile: export PATH="${bin}:$PATH"`));
   return lines;
 }
 async function stepCli(flags, ctx) {
@@ -13311,23 +13776,23 @@ async function stepCliNpm(flags, ctx) {
     if (!globalWritable) {
       return [line("problem", "cli", 'the global npm prefix needs sudo \u2192 re-run "mm3 init --user" instead (never runs sudo for you)')];
     }
-    const r2 = ctx.runner("npm", ["install", "-g", self.spec]);
+    const r2 = ctx.runner("npm", ["install", "-g", self.spec], { timeoutMs: INSTALL_TIMEOUT_MS });
     if (r2.status !== 0) return [line("problem", "cli", failed(`npm install -g ${self.spec}`, r2, "see npm's own output"))];
     writeInstallRecord(ctx.env, { mode: "global", npmPrefix: prefix, installedAt: nowIso(ctx) });
     return [line("done", "cli", `installed --global (npm prefix ${prefix})`)];
   }
   if (mode === "user") {
-    const userPrefix = path15.join(ctx.homeDir, ".local");
-    const r2 = ctx.runner("npm", ["install", "-g", "--prefix", userPrefix, self.spec]);
+    const userPrefix = path18.join(ctx.homeDir, ".local");
+    const r2 = ctx.runner("npm", ["install", "-g", "--prefix", userPrefix, self.spec], { timeoutMs: INSTALL_TIMEOUT_MS });
     if (r2.status !== 0) return [line("problem", "cli", failed(`npm install -g --prefix ${userPrefix} ${self.spec}`, r2, "see npm's own output"))];
     writeInstallRecord(ctx.env, { mode: "user", npmPrefix: userPrefix, installedAt: nowIso(ctx) });
-    const bin = path15.join(userPrefix, "bin");
-    const onPathNow = (ctx.env.PATH ?? "").split(path15.delimiter).includes(bin);
+    const bin = path18.join(userPrefix, "bin");
+    const onPathNow = (ctx.env.PATH ?? "").split(path18.delimiter).includes(bin);
     const lines = [line("done", "cli", `installed --user (npm prefix ${userPrefix})`)];
     if (!onPathNow) lines.push(line("problem", "cli", `${bin} is not on PATH \u2192 add this to your shell profile: export PATH="${bin}:$PATH"`));
     return lines;
   }
-  const r = ctx.runner("npm", ["install", "-D", self.spec]);
+  const r = ctx.runner("npm", ["install", "-D", self.spec], { timeoutMs: INSTALL_TIMEOUT_MS });
   if (r.status !== 0) return [line("problem", "cli", failed(`npm install -D ${self.spec}`, r, "see npm's own output"))];
   writeInstallRecord(ctx.env, { mode: "local", projectDir: ctx.cwd, installedAt: nowIso(ctx) });
   return [line("done", "cli", `installed --local (run it as npx mm3, in ${ctx.cwd})`)];
@@ -13374,7 +13839,7 @@ async function stepPlugin(flags, ctx, deferred) {
     lines.push(line("already", "plugin", "mvp-scale marketplace already added"));
   }
   const scope = flags.scope ?? "project";
-  const status = pluginStatus(ctx.runner);
+  const status = pluginStatus(ctx.runner, [ctx.cwd]);
   if (status.installed && status.scopes.includes(scope)) {
     lines.push(line("already", "plugin", `mm3@mvp-scale already installed (${scope} scope)`));
     return lines;
@@ -13385,7 +13850,7 @@ async function stepPlugin(flags, ctx, deferred) {
 }
 function stepProject(ctx) {
   const paths = pathsFor(ctx.cwd);
-  const already = existsSync13(paths.dir);
+  const already = existsSync14(paths.dir);
   ensureDir(paths);
   return [line(already ? "already" : "done", "project", `${already ? "already has" : "created"} .mm3/ (self-ignoring: .mm3/.gitignore)`)];
 }
@@ -13410,8 +13875,8 @@ ${e.written}`).join("\n\n");
     return [...shown2, line("skipped", "agents", `nothing written${flags.yes || interactive ? "" : " \u2192 re-run with --yes to write these"}`)];
   }
   for (const e of plan.edits) {
-    const file = path15.join(root, e.file);
-    mkdirSync7(path15.dirname(file), { recursive: true });
+    const file = path18.join(root, e.file);
+    mkdirSync7(path18.dirname(file), { recursive: true });
     writeFileSync8(file, e.content);
   }
   return [...shown2, ...plan.edits.map((e) => line("done", "agents", e.done))];
@@ -13449,27 +13914,9 @@ ${next}
 ` };
 }
 
-// src/setup/runner.ts
-import { execFileSync } from "node:child_process";
-var DEFAULT_TIMEOUT_MS2 = 5e3;
-var realRunner = (cmd, args2, opts = {}) => {
-  try {
-    const stdout = execFileSync(cmd, [...args2], {
-      input: opts.input ?? "",
-      timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS2,
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    return { status: 0, stdout, stderr: "" };
-  } catch (e) {
-    const err2 = e;
-    return { status: typeof err2.status === "number" ? err2.status : 1, stdout: err2.stdout ?? "", stderr: err2.stderr ?? err2.message ?? "" };
-  }
-};
-
 // src/setup/uninstall.ts
-import { existsSync as existsSync14, realpathSync as realpathSync4, rmSync as rmSync6 } from "node:fs";
-import path16 from "node:path";
+import { existsSync as existsSync15, realpathSync as realpathSync7, rmSync as rmSync6 } from "node:fs";
+import path19 from "node:path";
 var GLYPH2 = { done: "\u2714", already: "\xB7", skipped: "\u2013", problem: "\u2716" };
 var line2 = (status, label, text) => `${GLYPH2[status]} ${label}: ${text}`;
 async function ask(promptText, defaultAnswer, flags, io) {
@@ -13480,31 +13927,31 @@ function detectInstallMode(ctx) {
   if (!onPath) return void 0;
   let real2;
   try {
-    real2 = realpathSync4(onPath);
+    real2 = realpathSync7(onPath);
   } catch {
     real2 = onPath;
   }
-  const within = (dir) => real2 === dir || real2.startsWith(dir.endsWith(path16.sep) ? dir : `${dir}${path16.sep}`);
+  const within = (dir) => real2 === dir || real2.startsWith(dir.endsWith(path19.sep) ? dir : `${dir}${path19.sep}`);
   const under = (dir) => {
     if (within(dir)) return true;
     try {
-      return within(realpathSync4(dir));
+      return within(realpathSync7(dir));
     } catch {
       return false;
     }
   };
-  if (under(path16.join(ctx.cwd, "node_modules"))) return { mode: "local", projectDir: ctx.cwd };
+  if (under(path19.join(ctx.cwd, "node_modules"))) return { mode: "local", projectDir: ctx.cwd };
   const globalPrefix = npmGlobalPrefix(ctx.runner);
   if (globalPrefix && under(globalPrefix)) return { mode: "global", npmPrefix: globalPrefix };
-  const userPrefix = path16.join(ctx.homeDir, ".local");
+  const userPrefix = path19.join(ctx.homeDir, ".local");
   if (under(userPrefix)) return { mode: "user", npmPrefix: userPrefix };
   return void 0;
 }
 async function stepPlugin2(flags, ctx, manual) {
-  const status = pluginStatus(ctx.runner);
+  const status = pluginStatus(ctx.runner, [ctx.cwd]);
   const scopesToRemove = flags.all ? status.scopes : status.scopes.filter((s) => s === "project");
   const marketplace = flags.all && marketplaceExists(ctx.runner);
-  const cacheDirExists = flags.all && existsSync14(pluginCacheDir(ctx.homeDir));
+  const cacheDirExists = flags.all && existsSync15(pluginCacheDir(ctx.homeDir));
   if (!scopesToRemove.length && !marketplace && !cacheDirExists) return [line2("already", "plugin", "nothing to remove here")];
   const manualCmds = [
     ...scopesToRemove.map((s) => `claude plugin uninstall mm3@mvp-scale --scope ${s}`),
@@ -13568,7 +14015,7 @@ async function stepKey2(flags, ctx, manual) {
 async function stepData(flags, ctx, manual) {
   if (flags.keepData) return [line2("skipped", "project", "skipped (--keep-data)")];
   const dir = `${ctx.cwd}/.mm3`;
-  if (!existsSync14(dir)) return [line2("already", "project", "no .mm3/ here")];
+  if (!existsSync15(dir)) return [line2("already", "project", "no .mm3/ here")];
   const remove = flags.yes ? false : await confirm("Remove this project's .mm3/ (your run history)? This cannot be undone.", false, ctx.io);
   if (!remove) {
     manual.push(`project data: rm -rf ${dir}`);
@@ -13578,7 +14025,7 @@ async function stepData(flags, ctx, manual) {
     rmSync6(dir, { recursive: true, force: true });
   } catch {
   }
-  if (existsSync14(dir)) {
+  if (existsSync15(dir)) {
     manual.push(`project data: rm -rf ${dir}`);
     return [line2("problem", "project", `could not remove ${dir} \u2192 remove it by hand: rm -rf ${dir}`)];
   }
@@ -13622,7 +14069,7 @@ async function stepCli2(flags, ctx, manual) {
     return [line2("skipped", "cli", "skipped (kept)")];
   }
   const args2 = loc.mode === "global" ? ["uninstall", "-g", ctx.pkgName] : loc.mode === "user" ? ["uninstall", "-g", "--prefix", loc.npmPrefix ?? "", ctx.pkgName] : ["uninstall", ctx.pkgName];
-  const r = ctx.runner("npm", args2);
+  const r = ctx.runner("npm", args2, { timeoutMs: INSTALL_TIMEOUT_MS });
   if (r.status !== 0) {
     manual.push(`cli: npm ${args2.join(" ")}`);
     return [line2("problem", "cli", `npm ${args2.join(" ")} failed \u2192 ${r.stderr.trim().split("\n")[0] ?? "see npm's own output"}`)];
@@ -13677,6 +14124,9 @@ function combine(gates) {
   if (gates.includes("fail")) return "fail";
   return gates.every((g) => g === "pass") ? "pass" : "unsure";
 }
+function cutGate(gate, cut) {
+  return cut && gate === "pass" ? "unsure" : gate;
+}
 function goalGate(p) {
   const mark = markOf(p);
   return mark === "pass" ? "pass" : mark === "miss" ? "fail" : "unsure";
@@ -13705,20 +14155,20 @@ function gradeCategory(cat, answerOf) {
   }
   return { name: cat.name, gate: gateOf(cat.need, [...marks.values()]), marks, values, severity };
 }
-function gradeSubject(categories, answers, prefix = "") {
-  const grades = categories.map((c) => gradeCategory(c, (n) => answers[`${prefix}${n}`]));
+function gradeSubject(categories, answers, prefix = "", cut = false) {
+  const grades = categories.map((c) => gradeCategory(c, (n) => answers[`${prefix}${n}`])).map((c) => ({ ...c, gate: cutGate(c.gate, cut) }));
   const g = answers[`${prefix}goal`];
-  const goal = g && g.kind === "yesno" ? { gate: goalGate(g.p), p: g.p } : void 0;
+  const goal = g && g.kind === "yesno" ? { gate: cutGate(goalGate(g.p), cut), p: g.p } : void 0;
   return { gate: combine([...goal ? [goal.gate] : [], ...grades.map((c) => c.gate)]), ...goal ? { goal } : {}, categories: grades };
 }
-function gradeItems(items, categoriesOf, statusOf, answers) {
+function gradeItems(items, categoriesOf, statusOf, answers, cut = /* @__PURE__ */ new Set()) {
   const kids = /* @__PURE__ */ new Map();
   for (const it of items) if (it.parent !== null) kids.set(it.parent, [...kids.get(it.parent) ?? [], it.id]);
   const out = /* @__PURE__ */ new Map();
   for (const it of [...items].reverse()) {
     const status = statusOf(it.id);
     const graded = status === "asked" || status === "reused";
-    const own = graded ? categoriesOf(it.layer).map((c) => gradeCategory(c, (n) => answers[`${it.id}#${n}`])) : [];
+    const own = (graded ? categoriesOf(it.layer).map((c) => gradeCategory(c, (n) => answers[`${it.id}#${n}`])) : []).map((c) => ({ ...c, gate: cutGate(c.gate, cut.has(it.id)) }));
     const ownGate = status === "skipped" ? "unsure" : combine(own.map((c) => c.gate));
     const severity = own.reduce((worst, c) => Math.max(worst, c.severity), 0);
     const children = (kids.get(it.id) ?? []).map((k) => out.get(k).gate);
@@ -13760,15 +14210,15 @@ function toClassifierQuestion(q) {
   const ask2 = redact(q.text);
   const item = q.item === void 0 ? {} : { item: redact(q.item) };
   if (q.kind === "yesno") return { type: "noul", id: q.id, ask: ask2, ...item };
-  if (q.kind === "scale") return { type: "score", id: q.id, ask: ask2, levels: q.levels ?? [], ...item };
-  return { type: "choice", id: q.id, ask: ask2, options: Object.fromEntries((q.options ?? []).map((o) => [o, o])), ...item };
+  if (q.kind === "scale") return { type: "score", id: q.id, ask: ask2, levels: (q.levels ?? []).map(redact), ...item };
+  return { type: "choice", id: q.id, ask: ask2, options: Object.fromEntries((q.options ?? []).map((o) => [redact(o), redact(o)])), ...item };
 }
 function answerKey(evidence, q) {
   return createHash4("sha256").update(JSON.stringify([evidence, q.kind, q.text, q.levels ?? q.options ?? null])).digest("hex").slice(0, 32);
 }
-function sweepKey(evidence, q) {
-  return answerKey(`sent whole
-${evidence}`, q);
+function sweepKey(evidence, q, cutAt) {
+  return `${answerKey(`sent whole
+${evidence}`, q)}${cutAt === void 0 ? "" : `~cut${cutAt}`}`;
 }
 function subjectEvidence(files) {
   return JSON.stringify(Object.entries(files).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -13800,262 +14250,8 @@ function itemsState(items, notes, limits = ITEM_LIMITS) {
   return out;
 }
 
-// src/evidence/git.ts
-import { spawnSync } from "node:child_process";
-import { closeSync as closeSync6, fstatSync as fstatSync6, openSync as openSync6, readFileSync as readFileSync20, realpathSync as realpathSync6 } from "node:fs";
-import path19 from "node:path";
-
-// src/evidence/code.ts
-import { closeSync as closeSync5, fstatSync as fstatSync5, openSync as openSync5, readFileSync as readFileSync19, realpathSync as realpathSync5 } from "node:fs";
-import path18 from "node:path";
-
-// src/evidence/paths.ts
-import path17 from "node:path";
-var isOutside = (rel) => rel.startsWith("..") || path17.isAbsolute(rel);
-
-// src/evidence/code.ts
-var EVIDENCE_LIMITS = { perFileChars: DEFAULT_CONFIG.evidence.perItemChars, totalChars: DEFAULT_CONFIG.evidence.totalChars };
-var fmt = (n) => n.toLocaleString("en-US");
-var LINES = /^(\d+)(?:-(\d+))?$/;
-var TAIL = /:(\d+(?:-\d+)?)$/u;
-function lineRange(lines) {
-  const m2 = LINES.exec(lines);
-  if (!m2) return void 0;
-  const start = Number(m2[1]);
-  const end = m2[2] === void 0 ? start : Number(m2[2]);
-  return start >= 1 && start <= end ? { start, end } : void 0;
-}
-function splitWhere(entry) {
-  const m2 = TAIL.exec(entry);
-  return m2 ? { path: entry.slice(0, m2.index), lines: m2[1] } : { path: entry };
-}
-function readCodeEvidence(root, where, opts = {}) {
-  const stopOnOversize = opts.stopOnOversize ?? true;
-  const caps = opts.limits ?? EVIDENCE_LIMITS;
-  const errors = [];
-  const notes = [];
-  const files = {};
-  let total = 0;
-  for (const entry of where) {
-    const { path: rawPath, lines } = splitWhere(entry);
-    const full = path18.resolve(root, rawPath);
-    const rel = path18.relative(root, full);
-    const outside = `\u2716 mak.where: "${rawPath}" is outside the project \u2192 use a path inside the project`;
-    if (isOutside(rel)) {
-      errors.push(outside);
-      continue;
-    }
-    const range = lines ? lineRange(lines) : void 0;
-    if (lines && !range) {
-      errors.push(`\u2716 mak.where: "${entry}" has a bad line range \u2192 use start-end with 1 \u2264 start \u2264 end`);
-      continue;
-    }
-    let text;
-    let fd;
-    try {
-      if (isOutside(path18.relative(realpathSync5(root), realpathSync5(full)))) {
-        errors.push(outside);
-        continue;
-      }
-      fd = openSync5(full, "r");
-      if (fstatSync5(fd).isDirectory()) {
-        errors.push(`\u2716 mak.where: "${rawPath}" is a folder \u2192 name a file (scan covers folders)`);
-        continue;
-      }
-      text = readFileSync19(fd, "utf8");
-    } catch {
-      errors.push(`\u2716 mak.where: cannot read "${rawPath}" \u2192 check the path`);
-      continue;
-    } finally {
-      if (fd !== void 0) closeSync5(fd);
-    }
-    if (isBinary(text)) {
-      errors.push(`\u2716 mak.where: "${rawPath}" is not text (a picture or another binary file) \u2192 name source files; MM3 can't read pictures yet`);
-      continue;
-    }
-    const shown2 = `${rel.split(path18.sep).join("/")}${lines ? `:${lines}` : ""}`;
-    let body = redact(range ? text.split("\n").slice(range.start - 1, range.end).join("\n") : text);
-    if (body.length > caps.perFileChars) {
-      if (stopOnOversize) {
-        if (range) {
-          errors.push(`\u2716 mak.where: "${entry}" is ${fmt(range.end - range.start + 1)} lines, too big to send \u2192 narrow the range`);
-        } else {
-          errors.push(`\u2716 mak.where: "${rawPath}" is ${fmt(text.split("\n").length)} lines, too big to send whole \u2192 name a range (${rawPath}:start-end)`);
-        }
-        continue;
-      }
-      body = body.slice(0, caps.perFileChars);
-      notes.push(`${shown2} truncated to ${caps.perFileChars} chars`);
-    }
-    const room = caps.totalChars - total;
-    if (room <= 0) {
-      if (stopOnOversize) {
-        errors.push(`\u2716 mak.where: "${shown2}" doesn't fit \u2014 where: is over ${fmt(caps.totalChars)} chars total \u2192 send fewer paths or narrower ranges`);
-        continue;
-      }
-      notes.push(`${shown2} skipped: evidence limit reached`);
-      continue;
-    }
-    if (body.length > room) {
-      if (stopOnOversize) {
-        errors.push(`\u2716 mak.where: "${shown2}" doesn't fit \u2014 where: is over ${fmt(caps.totalChars)} chars total \u2192 send fewer paths or narrower ranges`);
-        continue;
-      }
-      body = body.slice(0, room);
-      notes.push(`${shown2} truncated: evidence limit reached`);
-    }
-    total += body.length;
-    files[shown2] = body;
-  }
-  return errors.length ? { ok: false, errors } : { ok: true, evidence: { files, notes } };
-}
-
-// src/evidence/git.ts
-var FATAL = /fatal: (invalid object name|Path .* does not exist)/u;
-var WHOLE_FILE_NOTE = "reading whole files: line ranges may not match the parent run";
-var isGitOption = (ref) => ref.startsWith("-");
-function gitRootOf(dir, spawn) {
-  const result = spawn("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" });
-  const out = typeof result.stdout === "string" ? result.stdout.trim() : "";
-  if (result.status !== 0 || !out) return void 0;
-  return inCallersSpelling(dir, out);
-}
-function inCallersSpelling(dir, top) {
-  try {
-    const real2 = realpathSync6.native(dir);
-    if (real2 === dir) return top;
-    const rel = path19.relative(top, real2);
-    if (isOutside(rel)) return top;
-    return rel ? path19.resolve(dir, ...rel.split(path19.sep).map(() => "..")) : dir;
-  } catch {
-    return top;
-  }
-}
-function firstWhereDir(root, wherePaths) {
-  const first = wherePaths[0];
-  if (!first) return root;
-  return path19.dirname(path19.resolve(root, first.split(":")[0]));
-}
-function resolveRefSha(root, ref, wherePaths, deps) {
-  if (ref !== "worktree" && isGitOption(ref)) return null;
-  const spawn = deps?.spawn ?? spawnSync;
-  const dir = firstWhereDir(root, wherePaths);
-  const gitRoot = gitRootOf(dir, spawn) ?? (wherePaths.length ? void 0 : root);
-  if (!gitRoot) return null;
-  const result = spawn("git", ["rev-parse", ref === "worktree" ? "HEAD" : ref], { cwd: gitRoot, encoding: "utf8" });
-  const out = typeof result.stdout === "string" ? result.stdout.trim() : "";
-  return result.status === 0 && out ? out : null;
-}
-function currentCommitSha(root, wherePaths = [], deps) {
-  return resolveRefSha(root, "worktree", wherePaths, deps);
-}
-function repoRootFor(root, wherePaths, deps) {
-  const spawn = deps?.spawn ?? spawnSync;
-  const dir = firstWhereDir(root, wherePaths);
-  return gitRootOf(dir, spawn) ?? (wherePaths.length ? void 0 : root);
-}
-function listFilesAtRef(repoRoot, ref, deps) {
-  if (isGitOption(ref)) return [];
-  const spawn = deps?.spawn ?? spawnSync;
-  const result = spawn("git", ["ls-tree", "-r", "--name-only", ref], { cwd: repoRoot, encoding: "utf8" });
-  if (result.status !== 0 || typeof result.stdout !== "string") return [];
-  return result.stdout.split("\n").filter(Boolean);
-}
-function readFileAtRef(repoRoot, ref, relPath, deps) {
-  if (isGitOption(ref)) return void 0;
-  const spawn = deps?.spawn ?? spawnSync;
-  const result = spawn("git", ["show", `${ref}:${relPath}`], { cwd: repoRoot, encoding: "utf8" });
-  const stderr = typeof result.stderr === "string" ? result.stderr : "";
-  if (result.status !== 0 || FATAL.test(stderr)) return void 0;
-  return typeof result.stdout === "string" ? result.stdout : void 0;
-}
-function keep(shown2, text, total, notes, caps) {
-  let body = redact(text);
-  if (body.length > caps.perFileChars) {
-    body = body.slice(0, caps.perFileChars);
-    notes.push(`${shown2} truncated to ${caps.perFileChars} chars`);
-  }
-  const room = caps.totalChars - total;
-  if (room <= 0) {
-    notes.push(`${shown2} skipped: evidence limit reached`);
-    return void 0;
-  }
-  if (body.length > room) {
-    body = body.slice(0, room);
-    notes.push(`${shown2} truncated: evidence limit reached`);
-  }
-  return { body, total: total + body.length };
-}
-function readGitEvidence(root, ref, field, paths, deps) {
-  if (ref !== "worktree" && isGitOption(ref)) {
-    return { ok: false, errors: [`\u2716 mak.compare.${field}: "${ref}" looks like an option, not a ref \u2192 use a branch, tag or commit`] };
-  }
-  const spawn = deps?.spawn ?? spawnSync;
-  const caps = deps?.limits ?? EVIDENCE_LIMITS;
-  const errors = [];
-  const notes = [];
-  const files = {};
-  let total = 0;
-  let read3 = false;
-  for (const rawPath of paths) {
-    const full = path19.resolve(root, rawPath);
-    const rel = path19.relative(root, full);
-    const outside = `\u2716 mak.compare.${field}: "${rawPath}" is outside the project \u2192 use a path inside the project`;
-    if (isOutside(rel)) {
-      errors.push(outside);
-      continue;
-    }
-    const shown2 = rel.split(path19.sep).join("/");
-    if (ref === "worktree") {
-      let text;
-      let fd;
-      try {
-        if (isOutside(path19.relative(realpathSync6(root), realpathSync6(full)))) {
-          errors.push(outside);
-          continue;
-        }
-        fd = openSync6(full, "r");
-        if (fstatSync6(fd).isDirectory()) {
-          errors.push(`\u2716 mak.compare.${field}: "${rawPath}" is a folder \u2192 name a file`);
-          continue;
-        }
-        text = readFileSync20(fd, "utf8");
-      } catch {
-        errors.push(`\u2716 mak.compare.${field}: cannot read "${rawPath}" \u2192 check the path`);
-        continue;
-      } finally {
-        if (fd !== void 0) closeSync6(fd);
-      }
-      read3 = true;
-      const kept2 = keep(shown2, text, total, notes, caps);
-      if (kept2) {
-        files[shown2] = kept2.body;
-        total = kept2.total;
-      }
-      continue;
-    }
-    const gitRoot = gitRootOf(path19.dirname(full), spawn) ?? root;
-    const gitRel = path19.relative(gitRoot, full).split(path19.sep).join("/");
-    const result = spawn("git", ["show", `${ref}:${gitRel}`], { cwd: gitRoot, encoding: "utf8" });
-    const stderr = typeof result.stderr === "string" ? result.stderr : "";
-    if (result.status !== 0 || FATAL.test(stderr)) {
-      errors.push(`\u2716 mak.compare.${field}: "${ref}" not found by git (or the path doesn't exist there) \u2192 check the ref and the path`);
-      continue;
-    }
-    read3 = true;
-    const kept = keep(shown2, typeof result.stdout === "string" ? result.stdout : "", total, notes, caps);
-    if (kept) {
-      files[shown2] = kept.body;
-      total = kept.total;
-    }
-  }
-  if (errors.length) return { ok: false, errors };
-  if (read3) notes.push(WHOLE_FILE_NOTE);
-  return { ok: true, files, notes };
-}
-
 // src/evidence/units.ts
-import { readFileSync as readFileSync21, realpathSync as realpathSync7 } from "node:fs";
+import { readFileSync as readFileSync21, realpathSync as realpathSync8 } from "node:fs";
 import path21 from "node:path";
 
 // src/evidence/glob.ts
@@ -14128,6 +14324,7 @@ function expandGlob(root, pattern, maxFiles = MAX_FILES) {
 }
 
 // src/evidence/split.ts
+var SPLITTABLE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 var KEYWORDS_BEFORE_REGEX = /(?:^|[^\w$])(?:return|typeof|instanceof|case|do|else|in|of|new|delete|void|throw|yield|await)$/u;
 function maskCode(src) {
   const out = src.split("");
@@ -14184,11 +14381,15 @@ function maskCode(src) {
     } else if (c === '"' || c === "'") {
       let j = i + 1;
       while (j < n && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+      if (src[j] !== c) {
+        i += 1;
+        continue;
+      }
       blank(i + 1, j);
       i = j + 1;
     } else if (c === "`") {
       i = template(i + 1);
-    } else if (c === "/" && regexAllowed(i)) {
+    } else if (c === "/" && regexAllowed(i) && src[i - 1] !== "<" && !(d === ">" && /[}"']\s*$/u.test(src.slice(Math.max(0, i - 40), i)))) {
       let j = i + 1;
       let inClass = false;
       while (j < n && src[j] !== "\n") {
@@ -14200,6 +14401,10 @@ function maskCode(src) {
         else if (src[j] === "]") inClass = false;
         else if (src[j] === "/" && !inClass) break;
         j += 1;
+      }
+      if (src[j] !== "/") {
+        i += 1;
+        continue;
       }
       blank(i + 1, j);
       i = j + 1;
@@ -14250,46 +14455,146 @@ var lineAt = (src, index) => {
   for (let k = 0; k < index && k < src.length; k++) if (src[k] === "\n") line3 += 1;
   return line3;
 };
+function angleEnd(masked, open) {
+  let depth = 0;
+  for (let k = open; k < masked.length; k++) {
+    if (masked[k] === "<") depth += 1;
+    else if (masked[k] === ">" && masked[k - 1] !== "=") {
+      depth -= 1;
+      if (depth === 0) return k + 1;
+    }
+  }
+  return masked.length;
+}
+var TYPE_PREFIXES = /* @__PURE__ */ new Set(["keyof", "typeof", "readonly", "asserts", "unique", "infer", "new"]);
+function typeEnd(masked, from) {
+  let k = from;
+  let wanted = true;
+  let fnParams = false;
+  for (; ; ) {
+    k = skipSpace(masked, k);
+    const c = masked[k];
+    if (c === void 0) return k;
+    const word = /^[\w$]+/u.exec(masked.slice(k, k + 80))?.[0];
+    if (wanted) {
+      if (c === "{" || c === "(" || c === "[") {
+        const close = matching(masked, k);
+        if (close < 0) return masked.length;
+        fnParams = c === "(" && /^\s*$|:/u.test(masked.slice(k + 1, close));
+        k = close + 1;
+        wanted = false;
+      } else if (c === "<") k = angleEnd(masked, k);
+      else if (c === "|" || c === "&" || c === "-") k += 1;
+      else if (c === '"' || c === "'" || c === "`") {
+        const close = masked.indexOf(c, k + 1);
+        k = close < 0 ? masked.length : close + 1;
+        wanted = false;
+      } else if (word) {
+        k += word.length;
+        wanted = TYPE_PREFIXES.has(word);
+        fnParams = false;
+      } else return k;
+    } else if ("|&?:.".includes(c)) {
+      k += 1;
+      wanted = true;
+    } else if (c === "<") k = angleEnd(masked, k);
+    else if (c === "[") {
+      const close = matching(masked, k);
+      k = close < 0 ? masked.length : close + 1;
+    } else if (fnParams && masked.startsWith("=>", k)) {
+      k += 2;
+      wanted = true;
+      fnParams = false;
+    } else if (word === "is" || word === "extends") {
+      k += word.length;
+      wanted = true;
+    } else return k;
+  }
+}
+function afterSignature(masked, paramsClose) {
+  const k = skipSpace(masked, paramsClose + 1);
+  return masked[k] === ":" ? typeEnd(masked, k + 1) : k;
+}
+var LOST = -2;
 function bodyEnd(masked, paramsOpen) {
   const paramsClose = matching(masked, paramsOpen);
-  if (paramsClose < 0) return -1;
-  let k = paramsClose + 1;
+  if (paramsClose < 0) return LOST;
+  let k = afterSignature(masked, paramsClose);
   let depth = 0;
   while (k < masked.length && !(depth === 0 && (masked[k] === "{" || masked[k] === ";" || masked.startsWith("=>", k)))) {
     if (masked[k] === "(" || masked[k] === "[") depth += 1;
     else if (masked[k] === ")" || masked[k] === "]") depth -= 1;
     k += 1;
   }
+  if (k >= masked.length) return LOST;
   if (masked.startsWith("=>", k)) {
     k += 2;
     while (k < masked.length && /\s/u.test(masked[k])) k += 1;
     if (masked[k] !== "{") return expressionEnd(masked, k);
   }
   if (masked[k] !== "{") return -1;
-  return matching(masked, k);
+  const close = matching(masked, k);
+  return /^(?:\s*[{|&]|[ \t]*\[)/u.test(masked.slice(close + 1, close + 200)) ? LOST : close;
+}
+function continues(masked, from, nl) {
+  const before = masked.slice(from, nl).trimEnd();
+  const after = masked.slice(nl + 1, nl + 400).trimStart();
+  return /(?:&&|\|\||\?\?|=>|[=?:.&|^%*/<]|(?<!\+)\+|(?<!-)-)$/u.test(before) || /^(?:[.?:|&*/=%^]|\+(?!\+)|-(?!-))/u.test(after);
 }
 function expressionEnd(masked, from) {
   let depth = 0;
+  let angle = 0;
+  let end = masked.length - 1;
   for (let k = from; k < masked.length; k++) {
     const c = masked[k];
-    if ("([{".includes(c)) depth += 1;
+    if (c === "`") k = templateEnd(masked, k);
+    else if ("([{".includes(c)) depth += 1;
     else if (")]}".includes(c)) {
-      if (depth === 0) return k - 1;
+      if (depth === 0) {
+        end = k - 1;
+        break;
+      }
       depth -= 1;
-    } else if (depth === 0 && (c === ";" || c === "," || c === "\n")) return k - 1;
+    } else if (depth === 0 && c === "<" && /[\w$]/u.test(masked[k - 1] ?? "") && /[A-Za-z_${[]/u.test(masked[k + 1] ?? "")) angle += 1;
+    else if (depth === 0 && c === ">" && angle > 0 && masked[k - 1] !== "=") angle -= 1;
+    else if (depth === 0 && (c === ";" || c === "," && angle === 0 || c === "\n" && !continues(masked, from, k))) {
+      end = k - 1;
+      break;
+    }
+  }
+  if (masked[from] === "<" && !wholeElement(masked.slice(from, end + 1))) return -1;
+  return endsCleanly(masked, end) ? end : -1;
+}
+function templateEnd(masked, open) {
+  for (let k = open + 1; k < masked.length; k++) {
+    if (masked[k] === "`") return k;
+    if (masked.startsWith("${", k)) k = Math.max(k + 1, matching(masked, k + 1));
   }
   return masked.length - 1;
 }
+function wholeElement(jsx) {
+  if (!/(?:\/>|<\/[\w.]*\s*>)\s*$/u.test(jsx)) return false;
+  const name = /^<([\w.]*)/u.exec(jsx)[1].replaceAll(".", "\\.");
+  const opened = [...jsx.matchAll(new RegExp(`<${name}(?=[\\s/>])`, "gu"))].length;
+  const closed = [...jsx.matchAll(new RegExp(`</${name}\\s*>`, "gu"))].length;
+  return opened === closed || closed === 0 && jsx.trimEnd().endsWith("/>");
+}
+function endsCleanly(masked, end) {
+  const k = skipSpace(masked, end + 1);
+  const c = masked[k];
+  if (c === void 0 || ";,)]}@#".includes(c)) return true;
+  return isIdentStart(c) && !/^(?:instanceof|in|of|as|satisfies)(?![\w$])|^\$\{/u.test(masked.slice(k, k + 12));
+}
 var DECLARATIONS = [
   // function name(  · export function · export default async function* name(
-  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(/gu,
+  /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?\s*\(/gu,
   // const name = async (…) =>  · const name = function(  · const name: T = x =>
-  /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>)?\s*\(|[A-Za-z_$][\w$]*\s*=>)/gu,
+  /(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?:function\b[^(]*\(|(?:<[^>]*>)?\s*\(|[A-Za-z_$][\w$]*\s*=>)/gu,
   // export default function (  (anonymous)
   /export\s+default\s+(?:async\s+)?function\s*\*?\s*()\(/gu
 ];
-var METHOD = /^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(/gmu;
-var NOT_METHODS = /* @__PURE__ */ new Set(["if", "for", "while", "switch", "catch", "function", "return", "with"]);
+var METHOD = /^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*\(/gmu;
+var FIELD = /^[ \t]*(?:(?:public|private|protected|static|readonly|override)\s+)*([A-Za-z_$][\w$]*)\s*(?::(?:[^=;{}\n]|=>|\{[^{}]*\})+)?=\s*(?:async\s+)?(?=\(|<|[A-Za-z_$][\w$]*\s*=>|function\b)/gmu;
 function namedFunctionExprStarts(masked) {
   const starts = /* @__PURE__ */ new Set();
   for (const hit of masked.matchAll(DECLARATIONS[1])) {
@@ -14306,45 +14611,121 @@ function dedupe(units) {
     return k === 1 ? u : { ...u, name: `${u.name}~${k}` };
   });
 }
-function splitFunctions(src) {
+function balanced(masked) {
+  const open = [];
+  for (const c of masked) {
+    if (c === "{" || c === "(" || c === "[") open.push(c === "{" ? "}" : c === "(" ? ")" : "]");
+    else if ((c === "}" || c === ")" || c === "]") && open.pop() !== c) return false;
+  }
+  return open.length === 0;
+}
+function fieldEnd(masked, from) {
+  const single = /^[A-Za-z_$][\w$]*\s*=>/u.exec(masked.slice(from, from + 200));
+  if (single) return expressionOrBlock(masked, from + single[0].length);
+  const paren = masked.indexOf("(", from);
+  if (paren < 0) return -1;
+  if (masked.startsWith("function", from)) return bodyEnd(masked, paren);
+  const close = matching(masked, paren);
+  if (close < 0) return -1;
+  const arrow = afterSignature(masked, close);
+  return masked.startsWith("=>", arrow) ? expressionOrBlock(masked, arrow + 2) : -1;
+}
+var moduleUnit = (src) => ({ name: "(module)", start: 1, end: lineAt(src, src.length), text: src });
+function withoutTypes(masked) {
+  const spans = [];
+  for (const hit of masked.matchAll(/(?<![\w$.])interface\s+[A-Za-z_$][\w$]*[^{;=()]*\{/gu)) spans.push([hit.index, matching(masked, hit.index + hit[0].length - 1) + 1]);
+  for (const hit of masked.matchAll(/(?<![\w$.])type\s+[A-Za-z_$][\w$]*\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*=(?![=>])/gu)) spans.push([hit.index, typeEnd(masked, hit.index + hit[0].length)]);
+  for (const hit of masked.matchAll(/(?<![\w$.])(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*:/gu)) spans.push([hit.index + hit[0].length, typeEnd(masked, hit.index + hit[0].length)]);
+  const out = masked.split("");
+  for (const [a, b] of spans) for (let k = a; k < b; k++) if (out[k] !== "\n") out[k] = " ";
+  return out.join("");
+}
+function functionSites(masked, bodyless) {
+  const code = withoutTypes(masked);
+  const depth = depths(code);
+  const sites = [];
+  for (const hit of code.matchAll(/=>/gu)) sites.push(hit.index);
+  for (const hit of code.matchAll(/(?<![\w$.])function\b(?!\s*[?:])/gu)) if (!bodyless.has(hit.index)) sites.push(hit.index);
+  const open = [];
+  for (let k = 0; k < code.length; k++) {
+    if (code[k] === "(") open.push(k);
+    if (code[k] !== ")") continue;
+    const paren = open.pop();
+    if (code[afterSignature(code, k)] !== "{") continue;
+    const before = code.slice(Math.max(0, paren - 200), paren).trimEnd();
+    if (/(?<![\w$])for\s+await$|(?<![\w$])extends\s+[\w$.]+$/u.test(before)) continue;
+    if (depth[paren] === 0 && /(?<![\w$.#])(?:if|for|while|switch|catch|with)$/u.test(before)) continue;
+    sites.push(paren);
+  }
+  return sites;
+}
+function findFunctions(src) {
   const masked = maskCode(src);
+  if (!balanced(masked)) return null;
   const depth = depths(masked);
   const skipStarts = namedFunctionExprStarts(masked);
   const found = [];
+  const declared = /* @__PURE__ */ new Set();
+  const bodyless = /* @__PURE__ */ new Set();
+  let lost = false;
   const add = (name, at, end) => {
     if (end > at && !found.some((f) => f.at === at)) found.push({ name, at, end });
   };
   for (const re of DECLARATIONS) {
     for (const hit of masked.matchAll(re)) {
       const at = hit.index;
+      if (re === DECLARATIONS[0]) declared.add(at + hit[0].indexOf("function"));
       if (re === DECLARATIONS[0] && skipStarts.has(at)) continue;
       const params = hit[0].trimEnd().endsWith("(") ? at + hit[0].lastIndexOf("(") : at + hit[0].length;
       const end = hit[0].trimEnd().endsWith("=>") ? expressionOrBlock(masked, at + hit[0].length) : bodyEnd(masked, params);
+      if (re !== DECLARATIONS[1] && end === LOST) lost = true;
+      if (re === DECLARATIONS[0] && end === -1) bodyless.add(at + hit[0].indexOf("function"));
+      if (re === DECLARATIONS[1] && end === -1 && hit[0].trimEnd().endsWith("=>")) lost = true;
       add(hit[1] || "default", at, end);
     }
   }
+  for (const fn of masked.matchAll(/(?<![\w$.])function\b\s*\*?\s*[A-Za-z_$][\w$]*\s*(?=[<(])/gu)) if (!declared.has(fn.index)) lost = true;
   for (const cls of masked.matchAll(/(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)[^{]*\{/gu)) {
     if (depth[cls.index] !== 0) continue;
     const open = cls.index + cls[0].length - 1;
     const close = matching(masked, open);
     if (close < 0) continue;
     const body = masked.slice(open + 1, close);
+    const member = (hit, end) => {
+      const at = open + 1 + hit.index;
+      if (end > 0) found.push({ name: `${cls[1]}.${hit[1]}`, at: at + (hit[0].length - hit[0].trimStart().length), end });
+    };
     for (const meth of body.matchAll(METHOD)) {
       const at = open + 1 + meth.index;
-      const name = meth[1];
-      if (NOT_METHODS.has(name) || depth[at + meth[0].length - 1] !== depth[open] + 1) continue;
-      const end = bodyEnd(masked, at + meth[0].length - 1);
-      if (end > 0) found.push({ name: `${cls[1]}.${name}`, at: at + (meth[0].length - meth[0].trimStart().length), end });
+      if (meth[1] === "function" && /[=?:|&(,+]\s*$/u.test(masked.slice(Math.max(0, at - 80), at)) || depth[at + meth[0].length - 1] !== depth[open] + 1) continue;
+      member(meth, bodyEnd(masked, at + meth[0].length - 1));
+    }
+    for (const field of body.matchAll(FIELD)) {
+      const at = open + 1 + field.index;
+      if (depth[at + field[0].length] !== depth[open] + 1) continue;
+      member(field, fieldEnd(masked, at + field[0].length));
     }
   }
+  if (lost) return null;
   found.sort((a, b) => a.at - b.at);
-  if (!found.length) return [{ name: "(module)", start: 1, end: lineAt(src, src.length), text: src }];
+  let covered = -1;
+  let next = 0;
+  for (const site of functionSites(masked, bodyless).sort((a, b) => a - b)) {
+    while (next < found.length && found[next].at <= site) covered = Math.max(covered, found[next++].end);
+    if (site > covered) return null;
+  }
+  if (!found.length) return [moduleUnit(src)];
   return dedupe(
     found.map((f) => {
       const lineStart = src.lastIndexOf("\n", f.at) + 1;
       return { name: f.name, start: lineAt(src, f.at), end: lineAt(src, f.end), text: src.slice(lineStart, f.end + 1) };
     })
   );
+}
+function splitFile(src, file) {
+  if (!SPLITTABLE.test(file)) return { units: [moduleUnit(src)], whole: "functions can't be split in this language" };
+  const units = findFunctions(src);
+  return units ? { units } : { units: [moduleUnit(src)], whole: "could not be split into functions cleanly" };
 }
 function expressionOrBlock(masked, from) {
   let k = from;
@@ -14431,14 +14812,6 @@ function splitCalls(fnSrc) {
 }
 
 // src/evidence/units.ts
-var LINES2 = /^(\d+)-(\d+)$/;
-function lineRange2(lines) {
-  const m2 = LINES2.exec(lines);
-  if (!m2) return void 0;
-  const start = Number(m2[1]);
-  const end = Number(m2[2]);
-  return start >= 1 && start <= end ? { start, end } : void 0;
-}
 function readFiles(root, spec, notes, maxFiles) {
   const { files, truncated } = expandGlob(root, spec, maxFiles);
   if (truncated) notes.push(`${spec}: matched more than ${maxFiles} files, using the first ${maxFiles}`);
@@ -14447,7 +14820,7 @@ function readFiles(root, spec, notes, maxFiles) {
     const full = path21.join(root, rel);
     let text;
     try {
-      if (isOutside(path21.relative(realpathSync7(root), realpathSync7(full)))) throw new Error("outside");
+      if (isOutside(path21.relative(realpathSync8(root), realpathSync8(full)))) throw new Error("outside");
       text = readFileSync21(full, "utf8");
     } catch {
       notes.push(`${rel}: could not read, skipped`);
@@ -14457,14 +14830,20 @@ function readFiles(root, spec, notes, maxFiles) {
       notes.push(`${rel}: not text (a picture or another binary file), skipped`);
       continue;
     }
+    if (!text.trim()) {
+      notes.push(`${rel}: blank, skipped`);
+      continue;
+    }
     const lineCount = text ? text.split("\n").length : 1;
     out.push({ name: rel, text, unit: { path: rel, kind: "file", name: rel, lines: `1-${lineCount}` } });
   }
   return out;
 }
-function readFunctions(parent) {
+function readFunctions(parent, notes) {
   const unit = parent.unit;
-  return splitFunctions(parent.text).map((u) => ({
+  const { units, whole } = splitFile(parent.text, unit.path);
+  if (whole) notes.push(`${unit.path}: ${whole}, sent whole`);
+  return units.map((u) => ({
     name: u.name,
     text: u.text,
     unit: { path: unit.path, kind: "function", name: u.name, lines: `${u.start}-${u.end}` }
@@ -14482,7 +14861,7 @@ function readCalls(parent) {
 function createCodeResolver(root, notes, maxFiles = MAX_FILES) {
   return (_layer, spec, parent) => {
     if (parent === null) return readFiles(root, spec, notes, maxFiles);
-    if (parent.unit.kind === "file") return readFunctions(parent);
+    if (parent.unit.kind === "file") return readFunctions(parent, notes);
     return readCalls(parent);
   };
 }
@@ -14517,6 +14896,10 @@ function readFilesAt(root, ref, spec, notes, wherePaths, maxFiles) {
       notes.push(`${rel}: not text (a picture or another binary file), skipped`);
       continue;
     }
+    if (!text.trim()) {
+      notes.push(`${rel}: blank, skipped`);
+      continue;
+    }
     const lineCount = text ? text.split("\n").length : 1;
     out.push({ name: rel, text, unit: { path: rel, kind: "file", name: rel, lines: `1-${lineCount}` } });
   }
@@ -14525,28 +14908,42 @@ function readFilesAt(root, ref, spec, notes, wherePaths, maxFiles) {
 function createCodeResolverAt(root, ref, notes, wherePaths = [], maxFiles = MAX_FILES) {
   return (_layer, spec, parent) => {
     if (parent === null) return readFilesAt(root, ref, spec, notes, wherePaths, maxFiles);
-    if (parent.unit.kind === "file") return readFunctions(parent);
+    if (parent.unit.kind === "file") return readFunctions(parent, notes);
     return readCalls(parent);
   };
 }
-function readUnit(root, unit) {
+var lineCountOf = (text) => text ? text.split("\n").length : 1;
+var bare = (name) => name.replace(/~\d+$/u, "");
+function findUnit(text, unit, enclosing, judged) {
+  const { units, whole } = splitFile(text, unit.path);
+  const named = (list3, name) => list3.filter((u) => bare(u.name) === bare(name));
+  const found = unit.kind === "function" ? named(units, unit.name).map((u) => ({ ...u, asStored: u.name === unit.name })) : named(units, enclosing ?? "").flatMap(
+    (fn) => named(splitCalls(fn.text), unit.name).map((c) => ({ ...c, start: c.start + fn.start - 1, end: c.end + fn.start - 1, asStored: c.name === unit.name && fn.name === enclosing }))
+  );
+  if (!found.length) return whole ? `${unit.path} ${whole}, so "${unit.name}" can't be found` : `"${unit.name}" is no longer in ${unit.path}`;
+  const matches = found.filter((u) => judged.same?.(u.text));
+  const match = matches.find((u) => u.asStored) ?? matches[0];
+  if (match) return match;
+  if (found.length === 1 && !judged.repeated) return found[0];
+  const unmoved = judged.same ? void 0 : found.find((u) => u.asStored && `${u.start}-${u.end}` === unit.lines);
+  return unmoved ?? `there is more than one "${bare(unit.name)}" in ${unit.path} and none is the code that was judged`;
+}
+function readUnit(root, unit, enclosing, judged = { repeated: false }) {
   const full = path21.resolve(root, unit.path);
   const rel = path21.relative(root, full);
   const outside = { ok: false, error: `"${unit.path}" is outside the project` };
   if (isOutside(rel)) return outside;
   let text;
   try {
-    if (isOutside(path21.relative(realpathSync7(root), realpathSync7(full)))) return outside;
+    if (isOutside(path21.relative(realpathSync8(root), realpathSync8(full)))) return outside;
     text = readFileSync21(full, "utf8");
   } catch {
     return { ok: false, error: `cannot read "${unit.path}"` };
   }
-  if (unit.kind === "file") return { ok: true, text };
-  const range = lineRange2(unit.lines);
-  if (!range) return { ok: false, error: `"${unit.path}:${unit.lines}" has a bad line range` };
-  const lines = text.split("\n");
-  if (range.end > lines.length) return { ok: false, error: `"${unit.path}:${unit.lines}" is past the end of the file now` };
-  return { ok: true, text: lines.slice(range.start - 1, range.end).join("\n") };
+  if (unit.kind === "file") return { ok: true, text, unit: { ...unit, lines: `1-${lineCountOf(text)}` } };
+  const found = findUnit(text, unit, enclosing, judged);
+  if (typeof found === "string") return { ok: false, error: found };
+  return { ok: true, text: text.split("\n").slice(found.start - 1, found.end).join("\n"), unit: { ...unit, lines: `${found.start}-${found.end}` } };
 }
 
 // src/ledger/reuse.ts
@@ -14837,7 +15234,7 @@ async function askAll(ctx, verb, calls, earlier = { paid: 0, costUsd: 0 }) {
   let costEstimated = false;
   let paid = 0;
   const telemetry = [];
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   for (const [i, call] of calls.entries()) {
     let result;
     const startedAt = Date.now();
@@ -14938,6 +15335,7 @@ function consensusAndEscalate(categories, answers, depth, notes, lens) {
   return { consensus, escalate };
 }
 function mdlRecorded(mdl2, extra) {
+  const custom = Object.keys(mdl2 ?? {}).filter((k) => !MDL_KEYS.includes(k) && k !== "nodes" && k !== "extras");
   const fields = [
     ...mdl2?.why ? ["why"] : [],
     ...mdl2?.area && (!Array.isArray(mdl2.area) || mdl2.area.length) ? ["area"] : [],
@@ -14948,7 +15346,7 @@ function mdlRecorded(mdl2, extra) {
     ...mdl2?.uses?.length ? ["uses"] : [],
     ...mdl2?.touches?.length ? ["touches"] : [],
     ...mdl2?.blast ? ["blast"] : [],
-    ...mdl2?.extras ? Object.keys(mdl2.extras).sort() : [],
+    ...[...custom, ...Object.keys(mdl2?.extras ?? {})].sort(),
     ...extra ?? []
   ];
   return fields.length ? fields : "none";
@@ -14959,6 +15357,10 @@ function respondText(mak, mdl2, next, notes) {
 function commonNotes(notes, budgetNote, adapter, paths, requestNotes = []) {
   const agents = paths ? agentsNote(paths) : void 0;
   return [...notes, ...adapter && isRehearsal(adapter) ? [`adapter ${adapter} \xB7 not evidence`] : [], ...agents ? [agents] : [], ...requestNotes, budgetNote];
+}
+var CUT_NEXT = "part of the code was not read \xB7 raise evidence.perItemChars (or totalChars), or name a line range, then run it again";
+function cutNext(cut, gate, next) {
+  return cut && gate !== "fail" ? CUT_NEXT : next;
 }
 var GOAL_ONLY_NEXT = "the goal missed though every part passed \xB7 fix what is missing, then run it again";
 var ALL_SKIPPED_NEXT = "every item was skipped \xB7 raise depth or narrow over, then run it again";
@@ -14977,9 +15379,10 @@ function regressionNext(id, regressed, categories) {
   const target = categories.find((c) => c.questions.some((q) => q.n === first))?.name ?? categories[0].name;
   return drillNext(id, target);
 }
-function sweepNext(id, gate, worst, graded, onPass) {
+function sweepNext(id, gate, worst, graded, onPass, skipped = 0) {
   if (gate === "pass") return onPass;
   if (worst.length) return drillNext(id, worst[0].id);
+  if (skipped && graded.length) return `${skipped === 1 ? "1 item was" : `${skipped} items were`} skipped and not checked \xB7 raise depth or narrow over, then run it again`;
   return graded.length ? GOAL_ONLY_NEXT : ALL_SKIPPED_NEXT;
 }
 function dryRunText(plan, extraNotes = []) {
@@ -15091,17 +15494,66 @@ function splitCalls2(questions, items, maxQuestions, limits) {
   }
   return out;
 }
+var isGoalId = (id) => /^goal(~\d+)?$/u.test(id);
+function goalEvidence(items, resolved, perItemChars) {
+  const byId2 = new Map(items.map((it) => [it.id, it]));
+  const included = new Set(resolved.map((it) => it.id));
+  const covered = (it) => {
+    for (let p = it.parent === null ? void 0 : byId2.get(it.parent); p; p = p.parent === null ? void 0 : byId2.get(p.parent)) {
+      if (it.unit && p.unit && included.has(p.id) && redact(p.text).length <= perItemChars) return true;
+    }
+    return false;
+  };
+  return items.filter((it) => included.has(it.id) && !covered(it));
+}
+function goalCalls(chunks, wanted, goalQ, order, maxQuestions, limits) {
+  const size = (it) => Math.min(redact(it.text).length, limits.perItemChars);
+  let left = [...wanted];
+  let parts = 0;
+  for (let i = 0; left.length > 0; i++) {
+    const chunk = chunks[i] ?? { questions: [], items: [] };
+    const has = chunk.questions.some((q) => isGoalId(q.id));
+    if (!has && maxQuestions > 0 && chunk.questions.length >= maxQuestions) continue;
+    const own = new Set(chunk.items.map((it) => it.id));
+    let chars = chunk.items.reduce((n, it) => n + size(it), 0);
+    const extra = [];
+    for (const it of left) {
+      if (own.has(it.id) || chars + size(it) > limits.totalChars) continue;
+      chars += size(it);
+      extra.push(it);
+    }
+    const seen = /* @__PURE__ */ new Set([...own, ...extra.map((it) => it.id)]);
+    if (!left.some((it) => seen.has(it.id))) continue;
+    chunk.items = order.filter((it) => seen.has(it.id));
+    parts += 1;
+    if (!has) chunk.questions = [parts === 1 ? goalQ : { ...goalQ, id: `goal~${parts}` }, ...chunk.questions];
+    left = left.filter((it) => !seen.has(it.id));
+    chunks[i] = chunk;
+  }
+}
+function nothingToAsk(request, plan, notes) {
+  const asked2 = new Set(request.mak.layers.filter((l) => l.categories.length).map((l) => l.name));
+  if (plan.items.some((it) => asked2.has(it.layer))) return void 0;
+  const empty = Object.entries(request.mak.over).find(([layer2, spec2]) => typeof spec2 === "string" && !plan.items.some((it) => it.layer === layer2));
+  if (!empty) return void 0;
+  const [layer, spec] = empty;
+  const why = notes.length ? ` (${clip(notes.join("; "), 120)})` : "";
+  return spec === "each" ? `\u2716 mak.over.${layer}: "each" matched no ${layer} items${why} \u2192 pick an item that has one, or ask about the item itself (drop over)` : `\u2716 mak.over.${layer}: "${clip(spec, 40)}" matched no files${why} \u2192 check the pattern; it is relative to the project root`;
+}
 function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
   const { layers, items } = expand(request.mak.over, opts);
   const itemsByLayer = groupByLayer(items);
   const reuseLimits = limits.reuse;
   const projectMaxItems = limits.sweep?.maxItems;
   const maxQuestionsPerCall = limits.sweep?.maxQuestionsPerCall ?? DEFAULT_CONFIG.sweep.maxQuestionsPerCall;
+  const evidenceLimits = limits.evidence ?? ITEM_LIMITS;
+  const isCut = (text) => redact(text).length > evidenceLimits.perItemChars;
+  const cutAt = (cut2) => cut2 ? evidenceLimits.perItemChars : void 0;
   const asksByItem = /* @__PURE__ */ new Map();
   const allKeys = [];
   for (const layer of request.mak.layers) {
     for (const item of itemsByLayer.get(layer.name) ?? []) {
-      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: sweepKey(item.text, q) }));
+      const asks = itemQuestions(item, layer.categories).map((q) => ({ q, key: sweepKey(item.text, q, cutAt(isCut(item.text))) }));
       asksByItem.set(item.id, asks);
       for (const a of asks) allKeys.push(a.key);
     }
@@ -15121,9 +15573,11 @@ function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
     const itemIds = [];
     const skipped = [];
     const resolvedItems2 = [];
+    let total = 0;
     for (const item of itemsByLayer.get(layer.name) ?? []) {
       const itemAsks = asksByItem.get(item.id) ?? [];
       if (!itemAsks.length) continue;
+      total += 1;
       const missing = itemAsks.filter((a) => !reused.has(a.key));
       if (missing.length === 0) {
         resolvedItems2.push(item);
@@ -15153,11 +15607,12 @@ function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
         }
       }
     }
-    return { layer: layer.name, callItems, callQuestions, itemIds, skipped, resolvedItems: resolvedItems2 };
+    return { layer: layer.name, callItems, callQuestions, itemIds, skipped, total, resolvedItems: resolvedItems2 };
   });
   const resolvedItems = work.flatMap((w) => w.resolvedItems).sort((a, b) => a.id.localeCompare(b.id));
   const resolvedText = resolvedItems.map((it) => it.text).join("\n");
-  const goalKey = sweepKey(resolvedText, goalQ);
+  const cutItems = new Set(resolvedItems.filter((it) => isCut(it.text)).map((it) => it.id));
+  const goalKey = sweepKey(resolvedText, goalQ, cutAt(cutItems.size > 0));
   const goalReused = lookupAnswers(paths, who, [goalKey], { readOnly: dryRun, reuse: reuseLimits });
   const goalHit = goalReused.get(goalKey);
   if (goalHit) {
@@ -15171,27 +15626,33 @@ function planSweep(request, who, paths, dryRun, opts = {}, limits = {}) {
       keys.set(goalQ.id, goalKey);
     }
   }
+  const goalItems = goalEvidence(items, resolvedItems, evidenceLimits.perItemChars);
   const splitNotes = [];
-  const planned = work.map(({ layer, callItems, callQuestions, itemIds, skipped }) => {
+  const cut = [];
+  const planned = work.map(({ layer, callItems, callQuestions, itemIds, skipped, total }) => {
+    if (skipped.length) splitNotes.push(`${layer}: ${skipped.length} of ${total} items skipped (over the cap of ${cap}) \u2192 raise depth or narrow over`);
     if (!callQuestions.length) return { layer, call: null, extraCalls: [], itemIds, skipped };
     const hasGoal = callQuestions[0] === goalQ;
-    const evidenceLimits = limits.evidence ?? ITEM_LIMITS;
-    const chunks = splitCalls2(callQuestions, callItems, maxQuestionsPerCall, evidenceLimits);
+    const chunks = splitCalls2(callQuestions, callItems, maxQuestionsPerCall, evidenceLimits).map((qs) => {
+      const wanted = new Set(qs.map((q) => q.item).filter((id) => id !== void 0));
+      return { questions: qs, items: callItems.filter((it) => wanted.has(it.id)) };
+    });
+    if (hasGoal) goalCalls(chunks, goalItems, goalQ, items, maxQuestionsPerCall, evidenceLimits);
+    const goalParts = chunks.filter((c) => c.questions.some((q) => isGoalId(q.id))).length;
     if (chunks.length > 1) {
       const why = callQuestions.length > maxQuestionsPerCall ? `sweep.maxQuestionsPerCall: ${maxQuestionsPerCall}` : `evidence.totalChars: ${evidenceLimits.totalChars}`;
-      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over ${why})${hasGoal ? "; the goal was judged on the first call's code only" : ""}`);
+      splitNotes.push(`${layer}: ${callQuestions.length} questions split into ${chunks.length} calls (over ${why})${goalParts > 1 ? "; the goal was asked on each part of the code and the lowest answer stands" : ""}`);
     }
-    const cut = [];
-    const calls = chunks.map((qs, i) => {
-      const wanted = new Set(qs.map((q) => q.item).filter((id) => id !== void 0));
-      const chunkItems = wanted.size ? callItems.filter((it) => wanted.has(it.id)) : callItems;
-      const state = { ...i === 0 && hasGoal ? { goal: redact(request.mak.goal) } : {}, items: itemsState(chunkItems, cut, evidenceLimits) };
-      return { state, questions: qs };
+    const calls = chunks.map((chunk) => {
+      const goal = chunk.questions.some((q) => isGoalId(q.id));
+      const state = { ...goal ? { goal: redact(request.mak.goal) } : {}, items: itemsState(chunk.items, cut, evidenceLimits) };
+      return { state, questions: chunk.questions };
     });
-    splitNotes.push(...new Set(cut));
     return { layer, call: calls[0], extraCalls: calls.slice(1), itemIds, skipped };
   });
-  return { layers, items, planned, keys, reusedFrom, answers, askedQuestions, splitNotes };
+  for (const it of resolvedItems) if (cutItems.has(it.id)) cut.push(`${redact(it.id)} truncated to ${evidenceLimits.perItemChars} chars`);
+  splitNotes.push(...new Set(cut));
+  return { layers, items, planned, keys, reusedFrom, answers, askedQuestions, splitNotes, cutItems };
 }
 function planNeedsBudget(plan) {
   return plan.planned.some((p) => p.call !== null);
@@ -15220,10 +15681,23 @@ async function runSweep(ctx, verb, plan, earlier) {
   if (calls.length === 0) return { ok: true, value: { answers: plan.answers, costUsd: 0, costEstimated: false, telemetry: [], statusOf } };
   const asked2 = await askAll(ctx, verb, calls, earlier);
   if (!asked2.ok) return asked2;
+  const fresh = { ...asked2.value.answers };
+  const goals = Object.keys(fresh).filter(isGoalId);
+  if (goals.length > 1) {
+    const p = Math.min(...goals.map((id) => fresh[id].p));
+    for (const id of goals) delete fresh[id];
+    fresh["goal"] = { kind: "yesno", p };
+  }
   return {
     ok: true,
-    value: { answers: { ...plan.answers, ...asked2.value.answers }, costUsd: asked2.value.costUsd, costEstimated: asked2.value.costEstimated, telemetry: asked2.value.telemetry, statusOf }
+    value: { answers: { ...plan.answers, ...fresh }, costUsd: asked2.value.costUsd, costEstimated: asked2.value.costEstimated, telemetry: asked2.value.telemetry, statusOf }
   };
+}
+function gradeSweep(plan, categoriesOf, statusOf, answers) {
+  const grades = gradeItems(plan.items, categoriesOf, statusOf, answers, plan.cutItems);
+  const asked2 = answers["goal"];
+  const goal = cutGate(asked2 ? goalGate(asked2.p) : "pass", plan.cutItems.size > 0);
+  return { grades, goal, gate: sweepGate(goal, grades) };
 }
 function sweepDryRun(plan, identity, extraNotes = []) {
   const calls = plannedCallCount(plan);
@@ -15270,11 +15744,12 @@ function planCall(keyed, reused, state, answers, reusedFrom) {
   const toAsk = splitReuse(keyed, reused, answers, reusedFrom).map(([q]) => q);
   return toAsk.length ? { state, questions: toAsk } : null;
 }
-function gradeReplay(categories, answers) {
-  const beforeGrade = gradeSubject(categories, answers, "before:");
-  const afterCatsGrade = gradeSubject(categories, answers, "after:");
+function gradeReplay(categories, answers, cut = { before: false, after: false }) {
+  const beforeGrade = gradeSubject(categories, answers, "before:", cut.before);
+  const afterCatsGrade = gradeSubject(categories, answers, "after:", cut.after);
+  const anyCut = cut.before || cut.after;
   const g = answers["goal"];
-  const goal = { gate: goalGate(g.p), p: g.p };
+  const goal = { gate: cutGate(goalGate(g.p), anyCut), p: g.p };
   const beforeMarks = /* @__PURE__ */ new Map();
   for (const c of beforeGrade.categories) for (const [n, mk] of c.marks) beforeMarks.set(n, mk);
   const afterMarks = /* @__PURE__ */ new Map();
@@ -15282,8 +15757,8 @@ function gradeReplay(categories, answers) {
   const categoryGrades = categories.map((c, i) => {
     const beforeCat = beforeGrade.categories[i];
     const afterCat = afterCatsGrade.categories[i];
-    const fixed = [...beforeCat.marks].filter(([n, mk]) => mk !== "pass" && afterCat.marks.get(n) === "pass").map(([n]) => n);
-    const still = [...beforeCat.marks].filter(([n, mk]) => mk !== "pass" && afterCat.marks.get(n) !== "pass").map(([n]) => n);
+    const fixed = [...beforeCat.marks].filter(([n, mk]) => mk !== "pass" && !cut.after && afterCat.marks.get(n) === "pass").map(([n]) => n);
+    const still = [...beforeCat.marks].filter(([n, mk]) => mk !== "pass" && (cut.after || afterCat.marks.get(n) !== "pass")).map(([n]) => n);
     return { name: c.name, before: beforeCat.gate, after: afterCat.gate, fixed, still };
   });
   const regressed = categories.flatMap((c) => c.questions).map((q) => q.n).filter((n) => beforeMarks.get(n) === "pass" && afterMarks.get(n) !== "pass").sort((a, b) => a - b);
@@ -15309,7 +15784,7 @@ async function runReplay(text, ctx) {
     return { exit: 2, text: stopText([`\u2716 mak.expect: "${badExpect}" is not a concern of ${parent.id} \u2192 use one of ${concernNames.join(", ")}`], "replay") };
   }
   const paths = [...new Set(parent.where.map((w) => w.split(":")[0]))];
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const compare = request.mak.compare;
   const before = readGitEvidence(ctx.paths.root, compare.before, "before", paths, { limits: { perFileChars: cfg.evidence.perItemChars, totalChars: cfg.evidence.totalChars } });
   const after = readGitEvidence(ctx.paths.root, compare.after, "after", paths, { limits: { perFileChars: cfg.evidence.perItemChars, totalChars: cfg.evidence.totalChars } });
@@ -15351,9 +15826,11 @@ async function runReplay(text, ctx) {
   }
   const keys = {};
   for (const [q, k] of [...beforeKeyed, ...afterKeyed]) keys[q.id] = k;
-  const replayGrade = gradeReplay(categories, answers);
+  const cut = { before: before.cut, after: after.cut };
+  const anyCut = cut.before || cut.after;
+  const replayGrade = gradeReplay(categories, answers, cut);
   const { goal, regressed, gate } = replayGrade;
-  const afterCatsGrade = gradeSubject(categories, answers, "after:");
+  const afterCatsGrade = gradeSubject(categories, answers, "after:", cut.after);
   const catEntries = replayGrade.categories.map((c) => {
     const probeCount = c.fixed.length + c.still.length;
     return [
@@ -15405,7 +15882,7 @@ async function runReplay(text, ctx) {
     // A regression alone can fail the gate even when every "after" category passes on its own (C-064) —
     // outcomeNext's gate-matching search would then find nothing and wrongly blame the goal (GOAL_ONLY_NEXT).
     // regressed takes priority: name it, per C-065 (revert or drill into it). [C-091]
-    regressed.length ? regressionNext(id, regressed, categories) : outcomeNext(id, gate, afterCatsGrade.categories, categories, `mm3 outcome ${request.mak.parent} held --by <you>`),
+    regressed.length ? regressionNext(id, regressed, categories) : cutNext(anyCut, gate, outcomeNext(id, gate, afterCatsGrade.categories, categories, `mm3 outcome ${request.mak.parent} held --by <you>`)),
     commonNotes(
       [...loaded.notes, ...evidenceNotes, ...reusedAges, ...pre.value.created ? [createdNote(pre.value.state)] : [], ...costEstimated ? [COST_ESTIMATED_NOTE] : []],
       `2 states \xB7 ${budget}`,
@@ -15461,7 +15938,7 @@ function itemMarks(ig) {
   for (const c of ig.own) for (const [n, mk] of c.marks) marks.set(n, mk);
   return marks;
 }
-function sweepReplayItemGrade(beforeIg, afterIg) {
+function sweepReplayItemGrade(beforeIg, afterIg, afterCut) {
   const beforeMarks = itemMarks(beforeIg);
   const afterMarks = itemMarks(afterIg);
   if (!beforeMarks && !afterMarks) return void 0;
@@ -15472,16 +15949,16 @@ function sweepReplayItemGrade(beforeIg, afterIg) {
   for (const n of [...nums].sort((a, b) => a - b)) {
     const b = beforeMarks?.get(n);
     const a = afterMarks?.get(n);
-    if (b !== void 0 && b !== "pass" && a === "pass") fixed.push(n);
-    else if (b !== void 0 && b !== "pass" && a !== void 0 && a !== "pass") still.push(n);
+    if (b !== void 0 && b !== "pass" && a === "pass" && !afterCut) fixed.push(n);
+    else if (b !== void 0 && b !== "pass" && a !== void 0) still.push(n);
     if (b === "pass" && a !== void 0 && a !== "pass") regressed.push(n);
   }
   return { before: beforeMarks ? beforeIg.ownGate : "unsure", after: afterMarks ? afterIg.ownGate : "unsure", fixed, still, regressed };
 }
-function gradeSweepReplay(itemIds, beforeGrades, afterGrades) {
+function gradeSweepReplay(itemIds, beforeGrades, afterGrades, afterCut = /* @__PURE__ */ new Set()) {
   const out = /* @__PURE__ */ new Map();
   for (const id of itemIds) {
-    const g = sweepReplayItemGrade(beforeGrades.get(id), afterGrades.get(id));
+    const g = sweepReplayItemGrade(beforeGrades.get(id), afterGrades.get(id), afterCut.has(id));
     if (g) out.set(id, g);
   }
   return out;
@@ -15524,7 +16001,7 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
   }
   const sweepRequest = { mak: { goal: request.mak.goal, where: [], categories: [], layers, over }, mdl: request.mdl };
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const beforeNotes = [];
   const afterNotes = [];
   const limits = { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence };
@@ -15532,6 +16009,14 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
   const afterOpts = needsCode ? { resolve: sweepResolverAt(ctx.paths.root, compare.after, afterNotes, itemPaths, cfg.evidence.maxFiles) } : {};
   const beforePlan = planSweep(sweepRequest, who, ctx.paths, ctx.dryRun ?? false, beforeOpts, limits);
   const afterPlan = planSweep(sweepRequest, who, ctx.paths, ctx.dryRun ?? false, afterOpts, limits);
+  const nothing = nothingToAsk(sweepRequest, afterPlan, afterNotes);
+  if (nothing) {
+    const why = afterNotes.length ? ` (${clip([...new Set(afterNotes)].join("; "), 120)})` : "";
+    return { exit: 2, text: stopText([`\u2716 mak.compare.after: nothing to judge at "${clip(compare.after, 40)}"${why} \u2192 pick a state that has the code, or run scan again`], "replay") };
+  }
+  const askedLayers = new Set(layers.filter((l) => l.categories.length).map((l) => l.name));
+  const afterIds = new Set(afterPlan.items.map((it) => it.id));
+  const gone = beforePlan.items.filter((it) => askedLayers.has(it.layer) && !afterIds.has(it.id)).map((it) => it.id);
   if (ctx.dryRun) {
     const reusedOf = (plan) => plan.items.length - plan.planned.reduce((n, p) => n + p.itemIds.length + p.skipped.length, 0);
     return {
@@ -15545,7 +16030,7 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
           route: identity.route,
           baseURL: identity.baseURL
         },
-        [...beforePlan.splitNotes, ...afterPlan.splitNotes]
+        [.../* @__PURE__ */ new Set([...beforePlan.splitNotes, ...afterPlan.splitNotes])]
       )
     };
   }
@@ -15560,8 +16045,9 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
   const calls = plannedCallCount(beforePlan) + plannedCallCount(afterPlan);
   const askedQuestions = beforePlan.askedQuestions + afterPlan.askedQuestions;
   const categoriesOf = (layer) => layers.find((l) => l.name === layer)?.categories ?? [];
-  const beforeGrades = gradeItems(beforePlan.items, categoriesOf, beforeSwept.value.statusOf, beforeSwept.value.answers);
-  const afterGrades = gradeItems(afterPlan.items, categoriesOf, afterSwept.value.statusOf, afterSwept.value.answers);
+  const { grades: beforeGrades } = gradeSweep(beforePlan, categoriesOf, beforeSwept.value.statusOf, beforeSwept.value.answers);
+  const { grades: afterGrades } = gradeSweep(afterPlan, categoriesOf, afterSwept.value.statusOf, afterSwept.value.answers);
+  const anyCut = beforePlan.cutItems.size + afterPlan.cutItems.size > 0;
   const itemIds = [];
   const seenIds = /* @__PURE__ */ new Set();
   for (const it of [...afterPlan.items, ...beforePlan.items]) {
@@ -15569,7 +16055,7 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
     seenIds.add(it.id);
     itemIds.push(it.id);
   }
-  const itemGrades = gradeSweepReplay(itemIds, beforeGrades, afterGrades);
+  const itemGrades = gradeSweepReplay(itemIds, beforeGrades, afterGrades, afterPlan.cutItems);
   const regressedFlat = [];
   for (const [id, g] of itemGrades) for (const n of g.regressed) regressedFlat.push(`${id}#${n}`);
   const categoryAt = (grades, id, name) => grades.get(id)?.own.find((c) => c.name === name);
@@ -15596,8 +16082,9 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
     })
   );
   const afterGoalAnswer = afterSwept.value.answers["goal"];
-  const afterGoalGate = goalGate(afterGoalAnswer.p);
-  const gate = regressedFlat.length > 0 ? "fail" : sweepGate(afterGoalGate, afterGrades);
+  const afterGoalGate = cutGate(goalGate(afterGoalAnswer.p), anyCut);
+  const graded = regressedFlat.length > 0 ? "fail" : sweepGate(afterGoalGate, afterGrades);
+  const gate = gone.length && graded === "pass" ? "unsure" : graded;
   const afterGraded = [...afterGrades.values()].filter((g) => g.status === "asked" || g.status === "reused");
   const passing = afterGraded.filter((g) => g.ownGate === "pass").length;
   const itemsValue = [];
@@ -15633,14 +16120,13 @@ async function runSweepReplay(ctx, request, loaded, parent, cfg) {
       ...reusedRunIds.length ? [["reused", reusedRunIds]] : []
     ),
     mdlRecorded(request.mdl, ["parent"]),
-    regressedFlat.length ? drillNext(id, regressedFlat[0].split("#")[0]) : sweepNext(id, gate, worstFirst(afterGrades.values()), afterGraded, `mm3 outcome ${request.mak.parent} held --by <you>`),
+    regressedFlat.length ? drillNext(id, regressedFlat[0].split("#")[0]) : gone.length && !worstFirst(afterGrades.values()).length ? `${gone.length === 1 ? "1 item is" : `${gone.length} items are`} gone at after and not checked \xB7 find where the code went, then run scan again` : cutNext(anyCut, gate, sweepNext(id, gate, worstFirst(afterGrades.values()), afterGraded, `mm3 outcome ${request.mak.parent} held --by <you>`, [...afterGrades.values()].filter((g) => g.status === "skipped").length)),
     commonNotes(
       [
         ...loaded.notes,
-        ...beforeNotes,
-        ...afterNotes,
-        ...beforePlan.splitNotes,
-        ...afterPlan.splitNotes,
+        ...gone.length ? [`${gone.length} item${gone.length === 1 ? "" : "s"} not found at after, so not judged: ${clip(gone.join(", "), 200)}`] : [],
+        .../* @__PURE__ */ new Set([...beforeNotes, ...afterNotes, ...beforePlan.splitNotes, ...afterPlan.splitNotes]),
+        // both refs often say the same
         ...reusedAges,
         ...pre.value.created ? [createdNote(pre.value.state)] : [],
         ...costEstimated ? [COST_ESTIMATED_NOTE] : []
@@ -15755,7 +16241,7 @@ async function runClass(text, ctx) {
   const { request } = loaded;
   const evidence = readCodeEvidence(ctx.paths.root, request.mak.where, { limits: { perFileChars: cfg.evidence.perItemChars, totalChars: cfg.evidence.totalChars } });
   if (!evidence.ok) return { exit: 2, text: stopText(evidence.errors, "class") };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(cfg) });
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
   const evidenceStr = subjectEvidence(evidence.evidence.files);
   const questions = [goalQuestion(request.mak.goal), ...subjectQuestions(request.mak.categories)];
@@ -15865,10 +16351,37 @@ var WHERE_CAP2 = 50;
 function whereFromItems2(items) {
   return [...new Set(items.flatMap((i) => i.unit ? [i.unit.path] : []))].sort().slice(0, WHERE_CAP2);
 }
+var enclosingOf = (itemId) => itemId.split("/").at(-2);
+function judgedIn(run, itemId) {
+  const item = run.items[itemId];
+  const categories = run.ask.layers.find((l) => l.name === item.layer)?.categories ?? [];
+  const asked2 = itemQuestions({ id: itemId, fill: item.fill }, categories).filter((q) => run.keys[q.id] !== void 0);
+  const plain = (id) => id.replace(/~\d+(?=\/|$)/gu, "");
+  return {
+    repeated: plain(itemId) !== itemId || Object.keys(run.items).some((id) => id !== itemId && plain(id) === itemId),
+    // (answerKey: the key a sweep used before 0.1.6)
+    ...asked2.length ? { same: (text) => asked2.some((q) => [sweepKey(text, q), answerKey(text, q)].includes(run.keys[q.id].split("~")[0])) } : {}
+  };
+}
+var changedStop = (parentId, error) => ({ exit: 2, text: stopText([`\u2716 mak.from: the code has changed since ${parentId} (${error}) \u2192 run scan again`], "drill") });
+function currentWhere(paths, parent) {
+  for (let run = parent; run.verb === "drill" && run.items === null && run.from && run.parent; ) {
+    const up = findRun(paths, run.parent);
+    if (!up || !isContractRun(up)) break;
+    if (up.items !== null) {
+      const unit = up.items[run.from]?.unit;
+      if (!unit || !parent.where[0]?.startsWith(`${unit.path}:`)) break;
+      const read3 = readUnit(paths.root, unit, enclosingOf(run.from), judgedIn(up, run.from));
+      return read3.ok ? { ok: true, where: [`${read3.unit.path}:${read3.unit.lines}`] } : read3;
+    }
+    run = up;
+  }
+  return { ok: true, where: parent.where };
+}
 async function runOneSubjectProof(ctx, loaded, request, where, replayParent, reuseLimits, settings, evidenceOpts) {
   const evidence = readCodeEvidence(ctx.paths.root, where, { ...evidenceOpts, limits: { perFileChars: settings.evidence.perItemChars, totalChars: settings.evidence.totalChars } });
   if (!evidence.ok) return { exit: 2, text: stopText(evidence.errors, "drill") };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
   const evidenceStr = subjectEvidence(evidence.evidence.files);
   const questions = [goalQuestion(request.mak.goal), ...subjectQuestions(request.mak.categories)];
@@ -15908,7 +16421,7 @@ async function runOneSubjectProof(ctx, loaded, request, where, replayParent, reu
   const keys = {};
   for (const [q, k] of keyed) keys[q.id] = k;
   const { consensus, escalate } = consensusAndEscalate(request.mak.categories, answers, request.mak.depth, loaded.notes, settings.lens);
-  const subject = gradeSubject(request.mak.categories, answers);
+  const subject = gradeSubject(request.mak.categories, answers, "", !!evidence.evidence.cut);
   const oneSubjectNext = (gate, id) => gate === "pass" ? "act on it" : `fix it, then mm3 replay --parent ${replayParent(id)} --compare <before>..<after>`;
   const reusedRunIds = reusedIds(reusedFrom);
   const reusedAges = reusedAgeNotes(ctx.paths, reusedRunIds);
@@ -15920,7 +16433,7 @@ async function runOneSubjectProof(ctx, loaded, request, where, replayParent, reu
       ...reusedRunIds.length ? [["reused", reusedRunIds]] : []
     ]),
     mdlRecorded(request.mdl),
-    oneSubjectNext(subject.gate, id),
+    cutNext(!!evidence.evidence.cut, subject.gate, oneSubjectNext(subject.gate, id)),
     commonNotes(
       [...loaded.notes, ...evidence.evidence.notes, ...reusedAges, ...pre.value.created ? [createdNote(pre.value.state)] : [], ...costEstimated ? [COST_ESTIMATED_NOTE] : []],
       budget,
@@ -15998,18 +16511,22 @@ async function runDrill(text, ctx) {
           )
         };
       }
-      return runOneSubjectProof(ctx, loaded, request, [`${itemRec.unit.path}:${itemRec.unit.lines}`], (id) => id, cfg.reuse, cfg, { stopOnOversize: false });
+      const now = readUnit(ctx.paths.root, itemRec.unit, enclosingOf(request.mak.from), judgedIn(parent, request.mak.from));
+      if (!now.ok) return changedStop(parent.id, now.error);
+      return runOneSubjectProof(ctx, loaded, request, [`${now.unit.path}:${now.unit.lines}`], (id) => id, cfg.reuse, cfg, { stopOnOversize: false });
     }
     const from = request.mak.from;
     const name = from.includes("/") ? from.slice(from.lastIndexOf("/") + 1) : from;
     const parentId = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : null;
     let itemText = name;
-    if (itemRec.unit) {
-      const read3 = readUnit(ctx.paths.root, itemRec.unit);
-      if (!read3.ok) return { exit: 2, text: stopText([`\u2716 mak.from: the code has changed since ${parent.id} (${read3.error}) \u2192 run scan again`], "drill") };
+    let unit = itemRec.unit;
+    if (unit) {
+      const read3 = readUnit(ctx.paths.root, unit, enclosingOf(from), judgedIn(parent, from));
+      if (!read3.ok) return changedStop(parent.id, read3.error);
       itemText = read3.text;
+      unit = read3.unit;
     }
-    const root = { id: from, layer: itemRec.layer, name, parent: parentId, fill: itemRec.fill, text: itemText, ...itemRec.unit ? { unit: itemRec.unit } : {} };
+    const root = { id: from, layer: itemRec.layer, name, parent: parentId, fill: itemRec.fill, text: itemText, ...unit ? { unit } : {} };
     if (!itemRec.unit) {
       const badLayer = firstStringLayer(request.mak.over);
       if (badLayer) {
@@ -16024,7 +16541,7 @@ async function runDrill(text, ctx) {
     }
     const notes = [];
     const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-    const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+    const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
     const plan = planSweep(
       request,
       who,
@@ -16033,6 +16550,8 @@ async function runDrill(text, ctx) {
       itemRec.unit ? { resolve: createCodeResolver(ctx.paths.root, notes, cfg.evidence.maxFiles), root } : { root },
       { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence }
     );
+    const nothing = nothingToAsk(request, plan, notes);
+    if (nothing) return { exit: 2, text: stopText([nothing], "drill") };
     if (ctx.dryRun) return sweepDryRun(plan, identity, probeWarnings(request.mak));
     const pre = preflight(ctx, { needsBudget: planNeedsBudget(plan) });
     if (!pre.ok) return pre.result;
@@ -16040,10 +16559,8 @@ async function runDrill(text, ctx) {
     if (!swept.ok) return swept.result;
     const { answers, costUsd, costEstimated, telemetry, statusOf } = swept.value;
     const categoriesOf = (layer) => request.mak.layers.find((l) => l.name === layer)?.categories ?? [];
-    const grades = gradeItems(plan.items, categoriesOf, statusOf, answers);
+    const { grades, goal: goalGrade, gate } = gradeSweep(plan, categoriesOf, statusOf, answers);
     const goalAnswer = answers["goal"];
-    const goalGrade = goalGate(goalAnswer.p);
-    const gate = sweepGate(goalGrade, grades);
     const graded = [...grades.values()].filter((g) => g.status === "asked" || g.status === "reused");
     const worst = worstFirst(grades.values());
     const failing = m(...worst.map((g) => sweepEntry(g)));
@@ -16056,7 +16573,7 @@ async function runDrill(text, ctx) {
     const response = (id, budget) => respondText(
       m(["id", id], ["gate", gate], ["goal", m(["gate", goalGrade], ["p", goalAnswer.p])], ["failing", failing], ["passing", passing]),
       mdlRecorded(request.mdl),
-      worst.length ? REDRILL_NEXT : sweepNext(id, gate, worst, graded, "act on it"),
+      cutNext(plan.cutItems.size > 0, gate, worst.length ? REDRILL_NEXT : sweepNext(id, gate, worst, graded, "act on it", [...grades.values()].filter((g) => g.status === "skipped").length)),
       commonNotes(
         [...loaded.notes, ...notes, ...plan.splitNotes, ...reusedAges, ...pre.value.created ? [createdNote(pre.value.state)] : [], ...costEstimated ? [COST_ESTIMATED_NOTE] : []],
         `${calls} call${calls === 1 ? "" : "s"} \xB7 ${plan.askedQuestions} question${plan.askedQuestions === 1 ? "" : "s"} \xB7 ${budget}`,
@@ -16111,7 +16628,9 @@ async function runDrill(text, ctx) {
       )
     };
   }
-  return runOneSubjectProof(ctx, loaded, request, parent.where, () => request.mak.parent, cfg.reuse, cfg);
+  const at = currentWhere(ctx.paths, parent);
+  if (!at.ok) return changedStop(parent.id, at.error);
+  return runOneSubjectProof(ctx, loaded, request, at.where, () => request.mak.parent, cfg.reuse, cfg);
 }
 
 // src/verbs/loop.ts
@@ -16122,7 +16641,7 @@ async function runLoop(text, ctx) {
   if (!loaded.ok) return loaded.result;
   const { request } = loaded;
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(cfg) });
   const plan = planSweep(request, who, ctx.paths, ctx.dryRun ?? false, {}, { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence });
   if (ctx.dryRun) return sweepDryRun(plan, identity, probeWarnings(request.mak));
   const pre = preflight(ctx, { needsBudget: planNeedsBudget(plan) });
@@ -16131,10 +16650,8 @@ async function runLoop(text, ctx) {
   if (!ran.ok) return ran.result;
   const { answers, costUsd, costEstimated, telemetry, statusOf } = ran.value;
   const categoriesOf = (layer) => request.mak.layers.find((l) => l.name === layer).categories;
-  const grades = gradeItems(plan.items, categoriesOf, statusOf, answers);
+  const { grades, goal, gate } = gradeSweep(plan, categoriesOf, statusOf, answers);
   const goalAnswer = answers["goal"];
-  const goal = goalAnswer ? goalGate(goalAnswer.p) : "pass";
-  const gate = sweepGate(goal, grades);
   const failingIds = plan.items.filter((i) => grades.get(i.id).ownGate !== "pass").map((i) => i.id);
   const failing = m(...failingIds.map((id) => sweepEntry(grades.get(id))));
   const passing = plan.items.filter((i) => grades.get(i.id).gate === "pass").map((i) => i.id);
@@ -16148,7 +16665,7 @@ async function runLoop(text, ctx) {
   const response = (id, budget) => respondText(
     m(["id", id], ["gate", gate], ["goal", m(["gate", goal], ["p", goalAnswer?.p ?? 0])], ["failing", failing], ["passing", passing]),
     mdlRecorded(request.mdl),
-    sweepNext(id, gate, worst, graded, `build it, then class the code \xB7 after the commit, mm3 replay --parent ${id} --compare <before>..HEAD`),
+    cutNext(plan.cutItems.size > 0, gate, sweepNext(id, gate, worst, graded, `build it, then class the code \xB7 after the commit, mm3 replay --parent ${id} --compare <before>..HEAD`, [...grades.values()].filter((g) => g.status === "skipped").length)),
     commonNotes(
       [...loaded.notes, ...plan.splitNotes, ...reusedAges, ...pre.value.created ? [createdNote(pre.value.state)] : [], ...costEstimated ? [COST_ESTIMATED_NOTE] : []],
       `${calls} call${calls === 1 ? "" : "s"} \xB7 ${plan.askedQuestions} question${plan.askedQuestions === 1 ? "" : "s"} \xB7 ${budget}`,
@@ -16194,7 +16711,7 @@ async function runLoop(text, ctx) {
 }
 
 // src/ledger/graph.ts
-import { closeSync as closeSync7, existsSync as existsSync15, openSync as openSync7, readSync as readSync3 } from "node:fs";
+import { closeSync as closeSync7, existsSync as existsSync16, openSync as openSync7, readSync as readSync3 } from "node:fs";
 var GRAPH_SCHEMA_VERSION = "2";
 var GRAPH_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS nodes (
@@ -16281,6 +16798,13 @@ function isLiteral(mdlConfig, key2) {
 function gateScore(gate) {
   return gate === "pass" ? 1 : gate === "fail" ? 0 : gate === "unsure" ? 0.5 : null;
 }
+function mdlExtras(mdl2) {
+  if (!mdl2 || typeof mdl2 !== "object") return {};
+  const { extras, ...rest } = mdl2;
+  const flat = Object.entries(rest).filter(([k]) => !MDL_KEYS.includes(k) && k !== "nodes");
+  const nested = extras && typeof extras === "object" && !Array.isArray(extras) ? Object.entries(extras) : extras === void 0 ? [] : [["extras", extras]];
+  return Object.fromEntries([...flat, ...nested]);
+}
 function ingestContractRun(db, rec, mdlConfig) {
   const RUN = rec.id;
   const runNode = nodeId(db, "run", RUN);
@@ -16365,15 +16889,15 @@ function ingestContractRun(db, rec, mdlConfig) {
     }
   }
   for (const placeId of placeNodeIds) for (const compId of compOrCode) addTriple(db, "contains", placeId, compId, RUN, "inferred", null);
-  const extras = mdl2?.extras;
-  if (extras) {
+  const extras = mdlExtras(mdl2);
+  if (Object.keys(extras).length) {
     const places = runPlaces(rec);
     for (const [key2, rawValue] of Object.entries(extras)) {
       const override = mdlConfig[key2];
       if (!override) continue;
       const predicate = override.as ?? key2;
       const values = Array.isArray(rawValue) ? rawValue : [rawValue];
-      for (const v of values) {
+      for (const v of values.map(String)) {
         const valueNode = nodeId(db, "value", v.toLowerCase().trim());
         addTriple(db, predicate, runNode, valueNode, RUN, "declared", null);
         if (override.link === "where") {
@@ -16406,7 +16930,7 @@ function scanCompleteLines(buf, from, to) {
   return { consumed: pos, lines };
 }
 function needsCatchUp(paths, logSize) {
-  if (!existsSync15(paths.index)) return true;
+  if (!existsSync16(paths.index)) return true;
   let db;
   try {
     db = openGraphDb(paths.index);
@@ -16482,7 +17006,7 @@ function refreshGraph(paths, env = process.env) {
 }
 var EMPTY_NEIGHBORHOOD = { nodes: [], edges: [] };
 function graphAround(paths, opts) {
-  if (!existsSync15(paths.index)) return EMPTY_NEIGHBORHOOD;
+  if (!existsSync16(paths.index)) return EMPTY_NEIGHBORHOOD;
   const db = openGraphDb(paths.index);
   try {
     const label = normalizeLabel(opts.kind, opts.label);
@@ -16525,7 +17049,7 @@ function graphAround(paths, opts) {
   }
 }
 function mdlRows(paths, opts = {}) {
-  if (!existsSync15(paths.index)) return [];
+  if (!existsSync16(paths.index)) return [];
   const db = openGraphDb(paths.index);
   try {
     const limit = Math.min(Math.max(opts.limit ?? 100, 1), 1e3);
@@ -16559,7 +17083,7 @@ function mdlRows(paths, opts = {}) {
   }
 }
 function problemCounts(paths, opts = {}) {
-  if (!existsSync15(paths.index)) return [];
+  if (!existsSync16(paths.index)) return [];
   const db = openGraphDb(paths.index);
   try {
     const limit = Math.min(Math.max(opts.limit ?? 20, 1), 500);
@@ -16583,13 +17107,12 @@ function problemCounts(paths, opts = {}) {
   }
 }
 function callStats(paths, opts = {}) {
-  if (!existsSync15(paths.index)) return [];
+  if (!existsSync16(paths.index)) return [];
   const since = opts.sinceIso ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1e3).toISOString();
-  const limit = Math.min(Math.max(opts.limit ?? 500, 1), 5e3);
   let rows;
   const db = openGraphDb(paths.index);
   try {
-    rows = db.prepare("SELECT offset, verb, ts FROM runs WHERE ts >= ? ORDER BY ts DESC LIMIT ?").all(since, limit);
+    rows = db.prepare("SELECT offset, ts FROM spend WHERE ts >= ? UNION SELECT offset, ts FROM runs WHERE ts >= ?").all(since, since);
   } catch {
     return [];
   } finally {
@@ -16598,8 +17121,17 @@ function callStats(paths, opts = {}) {
   const agg = /* @__PURE__ */ new Map();
   for (const row of rows) {
     const rec = readRecordAt(paths.log, Number(row.offset));
-    if (!rec || !isContractRun(rec)) continue;
     const day = String(row.ts).slice(0, 10);
+    if (rec?.kind === "failed") {
+      const key2 = `${day}\0${rec.verb}\0${rec.model}\0failed`;
+      const cur = agg.get(key2) ?? { day, verb: rec.verb, model: rec.model, source: "failed", calls: 0, tokens: 0, costUsd: 0, savedUsd: 0 };
+      cur.calls += 1;
+      cur.costUsd += rec.costUsd ?? 0;
+      if (rec.costUsd === null) cur.unknownCost = (cur.unknownCost ?? 0) + 1;
+      agg.set(key2, cur);
+      continue;
+    }
+    if (!rec || !isContractRun(rec)) continue;
     if (rec.telemetry && rec.telemetry.length) {
       for (const t of rec.telemetry) {
         const model = t.source === "provider" ? t.model : "reused";
@@ -16629,7 +17161,7 @@ var MAX_UNDECLARED_KEYS = 50;
 var MAX_VALUES_PER_KEY = 200;
 var MAX_SAMPLES_PER_KEY = 5;
 function undeclaredFieldSamples(paths, opts) {
-  if (!existsSync15(paths.index)) return [];
+  if (!existsSync16(paths.index)) return [];
   const db = openGraphDb(paths.index);
   try {
     const known = new Set(opts.knownKeys);
@@ -16642,8 +17174,7 @@ function undeclaredFieldSamples(paths, opts) {
       } catch {
         continue;
       }
-      const extras = parsed?.mdl?.extras;
-      if (!extras || typeof extras !== "object") continue;
+      const extras = mdlExtras(parsed?.mdl);
       for (const [key2, rawValue] of Object.entries(extras)) {
         if (known.has(key2)) continue;
         let entry = byKey.get(key2);
@@ -17443,7 +17974,7 @@ function placesOf(rec) {
 function replayStatus(rec) {
   const graded = gradeReplay(rec.ask.categories, rec.answers);
   if (graded.regressed.length) return "regressed";
-  return graded.categories.some((c) => c.before !== "pass" && c.after === "pass") ? "fixed" : void 0;
+  return graded.categories.some((c) => c.before !== "pass" && c.after === "pass" && rec.categories[c.name] === "pass") ? "fixed" : void 0;
 }
 function reportHistory(paths) {
   const rows = withIndex(
@@ -17509,7 +18040,7 @@ function reportCalls(paths, env) {
     const rows = callStats(paths, {});
     if (!rows.length) return { exit: 0, text: 'mm3 report calls \xB7 no calls in the last 30 days \u2192 "mm3 class <request>" starts one' };
     rows.sort((a, b) => b.day.localeCompare(a.day) || a.verb.localeCompare(b.verb) || a.model.localeCompare(b.model) || a.source.localeCompare(b.source));
-    const lines = rows.map((r) => `${r.day} \xB7 ${r.verb} \xB7 ${r.model} (${r.source}) \xB7 calls ${r.calls} \xB7 tokens ${r.tokens} \xB7 cost $${r.costUsd.toFixed(4)} \xB7 saved $${r.savedUsd.toFixed(4)}`);
+    const lines = rows.map((r) => `${r.day} \xB7 ${r.verb} \xB7 ${r.model} (${r.source}) \xB7 calls ${r.calls} \xB7 tokens ${r.tokens} \xB7 cost $${r.costUsd.toFixed(4)}${r.unknownCost ? ` + ${r.unknownCost} of unknown cost` : ""} \xB7 saved $${r.savedUsd.toFixed(4)}`);
     return { exit: 0, text: [heading("calls", rows.length, "row"), ...withCap(lines, rows.length)].join("\n") };
   });
 }
@@ -17592,7 +18123,7 @@ function suggestionText(s) {
 function reportFields(paths, env, accept, resolved) {
   ensureHotIndexFresh(paths);
   const { config } = configOf({ paths, env, config: resolved });
-  const knownKeys = [...MDL_KEYS, ...Object.keys(config.mdl)];
+  const knownKeys = [...MDL_KEYS, ...Object.keys(config.mdl), ...Object.values(config.mdl).flatMap((o) => o.as !== void 0 ? [o.as] : [])];
   const fields = undeclaredFieldSamples(paths, { knownKeys });
   if (accept !== void 0) {
     const field = fields.find((f) => f.key === accept);
@@ -17651,8 +18182,10 @@ async function runScan(text, ctx) {
   const { request } = loaded;
   const notes = [];
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const plan = planSweep(request, who, ctx.paths, ctx.dryRun ?? false, { resolve: createCodeResolver(ctx.paths.root, notes, cfg.evidence.maxFiles) }, { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence });
+  const nothing = nothingToAsk(request, plan, notes);
+  if (nothing) return { exit: 2, text: stopText([nothing], "scan") };
   if (ctx.dryRun) return sweepDryRun(plan, identity, probeWarnings(request.mak));
   const entrypointNote = unlookedEntrypoints(ctx.paths.root, plan.items, cfg.evidence.maxFiles);
   if (entrypointNote) notes.push(entrypointNote);
@@ -17662,10 +18195,8 @@ async function runScan(text, ctx) {
   if (!swept.ok) return swept.result;
   const { answers, costUsd, costEstimated, telemetry, statusOf } = swept.value;
   const categoriesOf = (layer) => request.mak.layers.find((l) => l.name === layer)?.categories ?? [];
-  const grades = gradeItems(plan.items, categoriesOf, statusOf, answers);
+  const { grades, goal: goalGrade, gate } = gradeSweep(plan, categoriesOf, statusOf, answers);
   const goalAnswer = answers["goal"];
-  const goalGrade = goalGate(goalAnswer.p);
-  const gate = sweepGate(goalGrade, grades);
   const graded = [...grades.values()].filter((g) => g.status === "asked" || g.status === "reused");
   const worst = worstFirst(grades.values());
   const failing = m(...worst.map((g) => sweepEntry(g)));
@@ -17688,7 +18219,7 @@ async function runScan(text, ctx) {
       ["reused", reused]
     ),
     mdlRecorded(request.mdl),
-    sweepNext(id, gate, worst, graded, "act on it"),
+    cutNext(plan.cutItems.size > 0, gate, sweepNext(id, gate, worst, graded, "act on it", [...grades.values()].filter((g) => g.status === "skipped").length)),
     commonNotes(
       [...loaded.notes, ...notes, ...plan.splitNotes, ...reusedAges, ...pre.value.created ? [createdNote(pre.value.state)] : [], ...costEstimated ? [COST_ESTIMATED_NOTE] : []],
       `${calls} call${calls === 1 ? "" : "s"} \xB7 ${plan.askedQuestions} question${plan.askedQuestions === 1 ? "" : "s"} \xB7 ${budget}`,
@@ -18322,11 +18853,11 @@ function resolveMcpActor() {
 }
 
 // src/util/plugin-build.ts
-import { readFileSync as readFileSync23, realpathSync as realpathSync8 } from "node:fs";
+import { readFileSync as readFileSync23, realpathSync as realpathSync9 } from "node:fs";
 import path26 from "node:path";
 var real = (p) => {
   try {
-    return realpathSync8(p);
+    return realpathSync9(p);
   } catch {
     return path26.resolve(p);
   }
@@ -18381,7 +18912,7 @@ function pluginInstallInfo(homeDir, env) {
 
 // src/cli.ts
 var PACKAGE_DIR = path27.join(path27.dirname(fileURLToPath2(import.meta.url)), "..");
-var LINES3 = {
+var LINES2 = {
   view: "mm3 view <folder | tag | MM3-#### | request-file | -> [--level 1|2|3] [--summary]",
   class: "mm3 class <request-file | -> [--dry-run]",
   replay: "mm3 replay <request-file | -> [--dry-run]  \xB7  or: mm3 replay --parent MM3-#### --compare <before>..<after> [--dry-run]",
@@ -18402,14 +18933,14 @@ var LINES3 = {
 };
 var USAGE = `${agentFrontDoorLines().join("\n")}
 usage:
-${Object.values(LINES3).map((l) => `  ${l}`).join("\n")}`;
-var isCommand = (c) => Object.hasOwn(LINES3, c);
+${Object.values(LINES2).map((l) => `  ${l}`).join("\n")}`;
+var isCommand = (c) => Object.hasOwn(LINES2, c);
 var AGENT_POINTABLE = /* @__PURE__ */ new Set([...VERBS, "report", "outcome", "budget", "template", "doctor"]);
 var withAgentPointer = (text, command) => AGENT_POINTABLE.has(command) ? `${text}
 \u2192 see: mm3 agent ${command}` : text;
 var UsageStop = class extends Error {
   constructor(command, problem) {
-    super(withAgentPointer(`\u2716 args: ${problem} \u2192 ${LINES3[command]}`, command));
+    super(withAgentPointer(`\u2716 args: ${problem} \u2192 ${LINES2[command]}`, command));
     this.name = "UsageStop";
   }
 };
@@ -18473,6 +19004,13 @@ var configStopText = (stops) => `${stops.map((s) => s.text).join("\n")}
 \u2192 see: mm3 agent config`;
 var RUNNERS = { class: runClass, scan: runScan, drill: runDrill, loop: runLoop };
 var resolveStoredFor = (c) => () => resolveStoredKey(c.runner, c.platform, c.env);
+var RECORDING = /* @__PURE__ */ new Set([...VERBS, "outcome"]);
+function registerKeys(c) {
+  const { TYPESAFE_API_KEY: direct, AI_GATEWAY_API_KEY: gateway } = c.env;
+  registerSecret(direct);
+  registerSecret(gateway);
+  if (!direct?.trim() && !gateway?.trim()) registerSecret(resolveStoredFor(c)()?.apiKey);
+}
 var providerExit = (e) => e instanceof JevConfigError ? e.exit : 1;
 async function runSweptVerb(command, rest, paths, ctx) {
   const twice = givenTwice(rest, ["dry-run"]);
@@ -18508,12 +19046,13 @@ async function dispatch(argv, ctx) {
   if (rest.includes("--help") || rest.includes("-h")) {
     const seeMore = VERBS.includes(command) ? `
 \u2192 see: mm3 help ${command} \xB7 mm3 agent ${command}` : "";
-    return finish(0, `${LINES3[command]}${seeMore}`);
+    return finish(0, `${LINES2[command]}${seeMore}`);
   }
   if (command !== "doctor" && command !== "mcp") {
     const nodeStop = nodeVersionStop(ctx.nodeVersion);
     if (nodeStop) return finish(2, nodeStop);
   }
+  if (RECORDING.has(command)) registerKeys(ctx);
   if (command === "template") {
     const twice = givenTwice(rest, ["parent", "from", "goal"]);
     if (twice) return finish(2, withAgentPointer(twice, command));
@@ -18567,6 +19106,7 @@ async function dispatch(argv, ctx) {
     positionalCount("config", positionals, 0, values.load ? 1 : 0);
     const configPaths = resolvePaths(ctx.cwd, ctx.env);
     const projectLine2 = configPaths ? relativeToCwd(ctx.cwd, configPaths.root) || "." : "none";
+    if (values.load) registerKeys(ctx);
     const r = values.load ? runConfigLoad(configPaths, positionals[0], ctx.cwd, projectLine2) : values.write ? runConfigWrite(configPaths, projectLine2) : runConfig(ctx.env, configPaths, projectLine2);
     return finish(r.exit, r.text);
   }
@@ -18802,6 +19342,7 @@ async function runCaught(argv, ctx) {
     if (e instanceof BudgetError) return finish(3, e.message);
     if (e instanceof LedgerError) return finish(e.exit, e.message);
     if (e instanceof JevConfigError) return finish(e.exit, e.message);
+    if (e instanceof GitError) return finish(2, e.message);
     if (e instanceof LockError || e instanceof StoreError) return finish(1, e.message);
     const plain = systemStop(e);
     if (plain) return finish(1, plain);
@@ -18846,7 +19387,7 @@ function isEntrypoint() {
   const invoked = process.argv[1];
   if (!invoked) return false;
   try {
-    return realpathSync9(invoked) === realpathSync9(fileURLToPath2(import.meta.url));
+    return realpathSync10(invoked) === realpathSync10(fileURLToPath2(import.meta.url));
   } catch {
     return false;
   }

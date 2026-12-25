@@ -46,6 +46,11 @@ export function combine(gates: readonly Gate[]): Gate {
   return gates.every((g) => g === 'pass') ? 'pass' : 'unsure';
 }
 
+/** A gate resting on code that was cut to the evidence limit: the part not read can't pass; a fail stays. */
+export function cutGate(gate: Gate, cut: boolean): Gate {
+  return cut && gate === 'pass' ? 'unsure' : gate;
+}
+
 export function goalGate(p: number): Gate {
   const mark = markOf(p);
   return mark === 'pass' ? 'pass' : mark === 'miss' ? 'fail' : 'unsure';
@@ -100,10 +105,10 @@ export interface SubjectGrade {
 }
 
 /** One subject: answers keyed `${prefix}${n}`, the goal under `${prefix}goal`. */
-export function gradeSubject(categories: readonly Category[], answers: Record<string, Answer>, prefix = ''): SubjectGrade {
-  const grades = categories.map((c) => gradeCategory(c, (n) => answers[`${prefix}${n}`]));
+export function gradeSubject(categories: readonly Category[], answers: Record<string, Answer>, prefix = '', cut = false): SubjectGrade {
+  const grades = categories.map((c) => gradeCategory(c, (n) => answers[`${prefix}${n}`])).map((c) => ({ ...c, gate: cutGate(c.gate, cut) }));
   const g = answers[`${prefix}goal`];
-  const goal = g && g.kind === 'yesno' ? { gate: goalGate(g.p), p: g.p } : undefined;
+  const goal = g && g.kind === 'yesno' ? { gate: cutGate(goalGate(g.p), cut), p: g.p } : undefined;
   return { gate: combine([...(goal ? [goal.gate] : []), ...grades.map((c) => c.gate)]), ...(goal ? { goal } : {}), categories: grades };
 }
 
@@ -131,6 +136,7 @@ export function gradeItems(
   categoriesOf: (layer: string) => readonly Category[],
   statusOf: (id: string) => ItemStatus,
   answers: Record<string, Answer>,
+  cut: ReadonlySet<string> = new Set(),
 ): Map<string, ItemGrade> {
   const kids = new Map<string, string[]>();
   for (const it of items) if (it.parent !== null) kids.set(it.parent, [...(kids.get(it.parent) ?? []), it.id]);
@@ -138,7 +144,7 @@ export function gradeItems(
   for (const it of [...items].reverse()) {
     const status = statusOf(it.id);
     const graded = status === 'asked' || status === 'reused';
-    const own = graded ? categoriesOf(it.layer).map((c) => gradeCategory(c, (n) => answers[`${it.id}#${n}`])) : [];
+    const own = (graded ? categoriesOf(it.layer).map((c) => gradeCategory(c, (n) => answers[`${it.id}#${n}`])) : []).map((c) => ({ ...c, gate: cutGate(c.gate, cut.has(it.id)) }));
     const ownGate: Gate = status === 'skipped' ? 'unsure' : combine(own.map((c) => c.gate));
     const severity = own.reduce((worst, c) => Math.max(worst, c.severity), 0);
     const children = (kids.get(it.id) ?? []).map((k) => out.get(k)!.gate);

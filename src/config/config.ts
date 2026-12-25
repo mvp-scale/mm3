@@ -25,6 +25,8 @@
  * module also spots a near-miss file name in `.mm3/` (config.ymal, config.yml, ...) that would otherwise be
  * ignored without a word.
  */
+import { redact } from '../ledger/redact.ts';
+import { configBaseURLProblem } from '../classifier/typesafe/config.ts';
 import { PINNED_MODEL } from '../classifier/typesafe/models.ts';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -431,8 +433,12 @@ export function runConfigLoad(paths: Mm3Paths | undefined, file: string | undefi
     };
   }
   const checked = checkConfigText(text);
-  if (checked.stops.length) {
-    return { exit: 2, text: `${checked.stops.map((s) => s.text).join('\n')}\nnot loaded: nothing was recorded\n→ see: mm3 agent config\n` };
+  const lines = checked.stops.map((s) => s.text);
+  const url = checked.overrides.baseURL;
+  const refused = !lines.length && url !== undefined ? configBaseURLProblem(url) : undefined;
+  if (refused) lines.push(redact(refused));
+  if (lines.length) {
+    return { exit: 2, text: `${lines.join('\n')}\nnot loaded: nothing was recorded\n→ see: mm3 agent config\n` };
   }
   const copied = path.resolve(source) !== path.resolve(paths.config);
   if (copied) {

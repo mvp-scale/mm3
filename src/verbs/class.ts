@@ -9,7 +9,7 @@
  */
 import { providerIdentity } from '../classifier/select.ts';
 import { checkBudget, peekBudget } from '../budget/budget.ts';
-import { configOf } from '../config/load.ts';
+import { classifierFileConfig, configOf } from '../config/load.ts';
 import type { Value } from '../contract/emit.ts';
 import { gradeSubject } from '../contract/grade.ts';
 import { answerKey, goalQuestion, subjectEvidence, subjectQuestions } from '../contract/translate.ts';
@@ -40,7 +40,7 @@ export async function runClass(text: string, ctx: VerbContext): Promise<VerbResu
   const evidence = readCodeEvidence(ctx.paths.root, request.mak.where, { limits: { perFileChars: cfg.evidence.perItemChars, totalChars: cfg.evidence.totalChars } });
   if (!evidence.ok) return { exit: 2, text: stopText(evidence.errors, 'class') };
 
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(cfg) });
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
   const evidenceStr = subjectEvidence(evidence.evidence.files);
   const questions = [goalQuestion(request.mak.goal), ...subjectQuestions(request.mak.categories)];

@@ -8,6 +8,7 @@
  */
 import { BudgetError, budgetLine, checkBudget, loadBudget, type BudgetState } from '../budget/budget.ts';
 import { providerIdentity } from '../classifier/select.ts';
+import { classifierFileConfig, configOf } from '../config/load.ts';
 import type { ClassifierAnswer, ClassifierResult, ClassifierState } from '../classifier/port.ts';
 import { toClassifierQuestion, type AskedQuestion } from '../contract/translate.ts';
 import type { Answer, Verb } from '../contract/types.ts';
@@ -189,7 +190,7 @@ export async function askAll(
   let costEstimated = false;
   let paid = 0;
   const telemetry: TelemetryEntry[] = [];
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   for (const [i, call] of calls.entries()) {
     let result: ClassifierResult;
     const startedAt = Date.now();

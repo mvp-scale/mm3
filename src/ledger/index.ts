@@ -52,6 +52,7 @@ import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, ren
 import type { Category, Gate, Verb } from '../contract/types.ts';
 import { normalizeMdl } from '../contract/mdl-fields.ts';
 import { isContractRun, isRecord, LedgerError, notARecord, shownLog, type ConfigRecord, type ContractRun, type FailedRecord, type LedgerRecord, type OutcomeRecord, type RunRecord } from './log.ts';
+import { RUN_ID } from './ids.ts';
 import { folderInPlaceOfFile, isAbsent, statLog, withLock } from './lock.ts';
 import { ensureDir, type Mm3Paths } from './paths.ts';
 import { LINKS } from '../help/links.ts';
@@ -175,6 +176,8 @@ interface NewestPlaceRun {
  *  point read or a small bounded query — never a full-ledger scan on the SQLite path. */
 export interface IndexHandle {
   findOffset(id: string): number | undefined;
+  /** The highest MM3-#### number any run line carries (0 with none), which is the run count in an unedited log:
+   *  the next id is one more. */
   runCount(): number;
   /** Bytes of the log already reflected here — checkLedger's targeted tail read starts here. */
   upto(): number;
@@ -249,7 +252,7 @@ interface Sink {
   /** A failed call: never gets an id-index entry (no MM3-####, nothing to look up by), but its `ts`/`costUsd`
    *  still count toward the budget rollup below ("budget.runs == paid runs + failed records") —
    *  see budgetRollup's own comment for why this needs its own tiny table rather than living in `runs`. */
-  failed(rec: FailedRecord): void;
+  failed(rec: FailedRecord, offset: number): void;
   /** A config receipt: only where the newest one sits is kept (the index never copies its contents). */
   config(offset: number): void;
 }
@@ -298,38 +301,36 @@ function parseLedgerLine(raw: string, lineNo: number, shown: string): LedgerReco
   return normalizeRecordMdl(value);
 }
 
-/** Applies one line to `sink`, and reports whether it was a 'run' line — scanRange tracks `runsSeen` from this,
- *  independent of whatever the sink itself does with `runs.id PK`. That independence matters: the SQL sink's
- *  `runs` table is keyed by id (INSERT OR REPLACE — a colliding id, which a real ledger's own id-assignment
- *  invariant never produces, replaces a row rather than adding one), so `SELECT COUNT(*) FROM runs` alone would
- *  silently under-count in a corrupt/hand-edited ledger with duplicate ids. nextRunNumber must count LINES, the
- *  same way readLedger's own linear scan always has, on both engines, matching either way in every real case
- *  and staying honest (not silently wrong) in a corrupt one. */
-function applyLine(sink: Sink, raw: string, startByte: number, lineNo: number, shown: string): boolean {
+/** The number in a run's MM3-#### (or retired SW-####) id; 0 for anything else. */
+export const runNumber = (id: unknown): number => Number((typeof id === 'string' ? RUN_ID.exec(id)?.[1] : undefined) ?? 0);
+
+/** Applies one line to `sink`, and returns a run line's MM3 number (0 for every other line). scanRange keeps the
+ *  highest: a count of run lines would hand out an id twice once a line has been removed from the log. */
+function applyLine(sink: Sink, raw: string, startByte: number, lineNo: number, shown: string): number {
   const value = parseLedgerLine(raw, lineNo, shown);
   if (value.kind === 'outcome') {
     sink.outcome(value);
-    return false;
+    return 0;
   }
   if (value.kind === 'failed') {
-    sink.failed(value);
-    return false; // never gets an id-index entry — see Sink.failed's own comment
+    sink.failed(value, startByte);
+    return 0; // never gets an id-index entry — see Sink.failed's own comment
   }
   if (value.kind === 'config') {
     sink.config(startByte);
-    return false;
+    return 0;
   }
-  if (value.kind !== 'run') return false;
+  if (value.kind !== 'run') return 0;
   sink.run(value, startByte);
-  return true;
+  return runNumber(value.id);
 }
 
 interface ScanResult {
   upto: number;
   lineCount: number;
-  /** Count of 'run' lines applied during THIS call only (a delta, not a running total — see writeMetaStateFull/
-   *  writeMetaStateCatchUp, which add it to the previously stored run_count). */
-  runsSeen: number;
+  /** The highest run number among the lines applied during THIS call only (writeMetaStateCatchUp keeps the larger
+   *  of it and the stored one). */
+  maxRun: number;
   /** Start byte of the last COMPLETE line actually applied during this call (unchanged from the input when no
    *  new complete line was found — e.g. only a partial in-progress tail was added). */
   lastLineStart: number;
@@ -343,7 +344,7 @@ interface ScanResult {
 function scanRange(fd: number, from: number, to: number, sink: Sink, shown: string, startUpto: number, startLineCount: number): ScanResult {
   let at = startUpto;
   let line = startLineCount;
-  let runsSeen = 0;
+  let maxRun = 0;
   let lastLineStart = startUpto;
   let lastLineRaw = '';
   let pos = from;
@@ -364,12 +365,12 @@ function scanRange(fd: number, from: number, to: number, sink: Sink, shown: stri
       line += 1;
       lastLineStart = startByte;
       lastLineRaw = raw;
-      if (raw.trim() && applyLine(sink, raw, startByte, line, shown)) runsSeen += 1;
+      if (raw.trim()) maxRun = Math.max(maxRun, applyLine(sink, raw, startByte, line, shown));
       lineStart = i + 1;
     }
     carry = Buffer.from(chunk.subarray(lineStart));
   }
-  return { upto: at, lineCount: line, runsSeen, lastLineStart, lastLineRaw };
+  return { upto: at, lineCount: line, maxRun, lastLineStart, lastLineRaw };
 }
 
 const sha256hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -491,13 +492,13 @@ interface MemoryState {
   categories: { runId: string; name: string; section: string; family: string | null; gate: string | null }[];
   childrenByParent: Map<string, Candidate[]>;
   outcomes: Map<string, { outcome: OutcomeRecord['outcome']; uid: string; ts: string; by: string }>;
-  /** id -> {ts, cost}, one entry per run/failed record ever applied (keyed, like the SQL `spend` table's own
-   *  PRIMARY KEY, so a reprocessed id replaces rather than double-counts) B1's budget rollup source. */
-  spend: Map<string, { ts: string; cost: number }>;
+  /** line offset -> {ts, cost}, one entry per run/failed line applied (keyed like the SQL `spend` table: a line
+   *  applied again replaces itself, while two lines sharing one id both count) B1's budget rollup source. */
+  spend: Map<number, { ts: string; cost: number }>;
   /** Every run, oldest first, regardless of adapter/model — `recentReplays`/`patternCounts` need a global view
    *  `candidatesByWho` (scoped per adapter+model) can't give them. */
   allRuns: { id: string; offset: number; verb: Verb; gate: Gate | null; pattern: string | null; adapter: string }[];
-  runCount: number;
+  maxRun: number;
   upto: number;
   lineCount: number;
   /** Where the newest config receipt starts in the log. */
@@ -505,14 +506,13 @@ interface MemoryState {
 }
 
 function emptyMemoryState(): MemoryState {
-  return { runOffset: new Map(), blocked: new Set(), reuseKey: new Map(), candidatesByWho: new Map(), places: [], categories: [], childrenByParent: new Map(), outcomes: new Map(), allRuns: [], spend: new Map(), runCount: 0, upto: 0, lineCount: 0, configOffset: undefined };
+  return { runOffset: new Map(), blocked: new Set(), reuseKey: new Map(), candidatesByWho: new Map(), places: [], categories: [], childrenByParent: new Map(), outcomes: new Map(), allRuns: [], spend: new Map(), maxRun: 0, upto: 0, lineCount: 0, configOffset: undefined };
 }
 
 function memorySink(state: MemoryState): Sink {
   return {
     run(rec, offset) {
-      state.runCount += 1;
-      if (countsTowardBudget(rec)) state.spend.set(rec.id, { ts: rec.ts, cost: rec.costUsd ?? 0 });
+      if (countsTowardBudget(rec)) state.spend.set(offset, { ts: rec.ts, cost: rec.costUsd ?? 0 });
       state.runOffset.set(rec.id, offset);
       state.allRuns.push({ id: rec.id, offset, verb: rec.verb, gate: isContractRun(rec) ? rec.gate : null, pattern: patternFingerprint(rec), adapter: rec.adapter });
       const parent = rec.parent ?? null;
@@ -540,8 +540,8 @@ function memorySink(state: MemoryState): Sink {
       else state.blocked.add(rec.of);
       state.outcomes.set(rec.of, { outcome: rec.outcome, uid: rec.uid, ts: rec.ts, by: rec.by });
     },
-    failed(rec) {
-      state.spend.set(rec.id, { ts: rec.ts, cost: rec.costUsd ?? 0 });
+    failed(rec, offset) {
+      state.spend.set(offset, { ts: rec.ts, cost: rec.costUsd ?? 0 });
     },
     config(offset) {
       state.configOffset = offset;
@@ -567,7 +567,7 @@ function memoryPlaceCandidates(state: MemoryState, place: string): Candidate[] {
 function handleFromMemory(state: MemoryState): IndexHandle {
   return {
     findOffset: (id) => state.runOffset.get(id),
-    runCount: () => state.runCount,
+    runCount: () => state.maxRun,
     upto: () => state.upto,
     lineCount: () => state.lineCount,
     isBlocked: (id) => state.blocked.has(id),
@@ -737,6 +737,7 @@ function buildMemoryHandle(paths: Mm3Paths): IndexHandle {
     const state = emptyMemoryState();
     if (log && size > 0) {
       const result = scanRange(log.fd, 0, size, memorySink(state), shownLog(paths), 0, 0);
+      state.maxRun = result.maxRun;
       state.upto = result.upto;
       state.lineCount = result.lineCount;
     }
@@ -770,7 +771,7 @@ function buildMemoryHandle(paths: Mm3Paths): IndexHandle {
 // needs the original outcome record's uid back). A stale on-disk index built under an older version self-heals
 // via the existing schema-version-mismatch rebuild trigger — no migration needed, just a rebuild, which is
 // exactly what self-healing is for.
-const SCHEMA_VERSION = 8; // 8: the newest config receipt's offset is kept in meta (7: `runs.wise` became `runs.mdl`); an older index is stale and rebuilds
+const SCHEMA_VERSION = 10; // 10: `spend` is one row per line, not per id. 9: `run_count` became `max_run` and `spend` keeps each record's offset (8: the newest config receipt's offset is kept in meta; 7: `runs.wise` became `runs.mdl`). An older index rebuilds.
 
 const SCHEMA_SQL = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -823,7 +824,8 @@ CREATE TABLE categories (
 );
 CREATE INDEX idx_categories_family ON categories(family);
 CREATE TABLE spend (
-  id TEXT PRIMARY KEY,
+  offset INTEGER PRIMARY KEY,
+  id TEXT NOT NULL,
   ts TEXT NOT NULL,
   cost REAL NOT NULL
 );
@@ -965,7 +967,7 @@ function prepStatements(db: SqliteDb): SqlStatements {
     insertPlace: db.prepare('INSERT OR IGNORE INTO places (kind, val, run_id) VALUES (?, ?, ?)'),
     insertCategory: db.prepare('INSERT OR REPLACE INTO categories (run_id, name, section, family, gate) VALUES (?, ?, ?, ?, ?)'),
     updateBlocked: db.prepare('UPDATE runs SET blocked = ? WHERE id = ?'),
-    insertSpend: db.prepare('INSERT OR REPLACE INTO spend (id, ts, cost) VALUES (?, ?, ?)'),
+    insertSpend: db.prepare('INSERT OR REPLACE INTO spend (id, ts, cost, offset) VALUES (?, ?, ?, ?)'),
     setLastConfig: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('last_config_offset', ?)"),
   };
 }
@@ -984,7 +986,7 @@ function sqlSink(stmts: SqlStatements): Sink {
     run(rec, offset) {
       const gate = 'gate' in rec ? (rec.gate ?? null) : null;
       stmts.insertRun.run(rec.id, offset, rec.adapter, rec.model, rec.verb, rec.ts, gate, mdlJson(rec), rec.parent ?? null, patternFingerprint(rec));
-      if (countsTowardBudget(rec)) stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0);
+      if (countsTowardBudget(rec)) stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0, offset);
       if (isContractRun(rec)) {
         for (const [qid, key] of Object.entries(rec.keys)) stmts.insertKey.run(rec.adapter, rec.model, key, rec.reusedFrom[qid] ?? rec.id, qid);
         for (const w of rec.where) stmts.insertPlace.run('where', stripLines(w), rec.id);
@@ -999,8 +1001,8 @@ function sqlSink(stmts: SqlStatements): Sink {
       stmts.insertOutcome.run(rec.of, rec.outcome, rec.uid, rec.ts, rec.by);
       stmts.updateBlocked.run(rec.outcome === 'held' ? 0 : 1, rec.of);
     },
-    failed(rec) {
-      stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0);
+    failed(rec, offset) {
+      stmts.insertSpend.run(rec.id, rec.ts, rec.costUsd ?? 0, offset);
     },
     config(offset) {
       stmts.setLastConfig.run(String(offset));
@@ -1008,8 +1010,8 @@ function sqlSink(stmts: SqlStatements): Sink {
   };
 }
 
-function readMetaState(db: SqliteDb): { upto: number; lineCount: number; runCount: number } {
-  return { upto: Number(getMeta(db, 'upto') ?? '0'), lineCount: Number(getMeta(db, 'line_count') ?? '0'), runCount: Number(getMeta(db, 'run_count') ?? '0') };
+function readMetaState(db: SqliteDb): { upto: number; lineCount: number; maxRun: number } {
+  return { upto: Number(getMeta(db, 'upto') ?? '0'), lineCount: Number(getMeta(db, 'line_count') ?? '0'), maxRun: Number(getMeta(db, 'max_run') ?? '0') };
 }
 
 /** The fingerprint is always a fresh targeted read of the file at [from, to) (never the in-memory `lastLineRaw`
@@ -1024,12 +1026,11 @@ function fingerprintNow(logPath: string, from: number, to: number): string {
 
 /** Rebuild only: `result` always starts from byte 0, so it's authoritative even when the log is empty or has no
  *  complete line yet — an empty fingerprint (sha256 of '') is a well-defined "nothing indexed" state, not a gap.
- *  run_count is stored separately from `SELECT COUNT(*) FROM runs` on purpose — see applyLine's comment: a
- *  rebuild's `result.runsSeen` is already the whole-log total (startLineCount was 0), so it's stored as-is. */
+ *  A rebuild's `result.maxRun` already covers the whole log, so it's stored as-is. */
 function writeMetaStateFull(db: SqliteDb, logPath: string, result: ScanResult): void {
   setMeta(db, 'upto', String(result.upto));
   setMeta(db, 'line_count', String(result.lineCount));
-  setMeta(db, 'run_count', String(result.runsSeen));
+  setMeta(db, 'max_run', String(result.maxRun));
   setMeta(db, 'fp_start', String(result.lastLineStart));
   setMeta(db, 'fingerprint', fingerprintNow(logPath, result.lastLineStart, result.upto));
 }
@@ -1037,13 +1038,12 @@ function writeMetaStateFull(db: SqliteDb, logPath: string, result: ScanResult): 
 /** Catch-up only: `result` may have found zero new COMPLETE lines (only a partial in-progress tail was added
  *  since last time) — in that case upto/lineCount/fp_start/fingerprint all still describe the last REAL line
  *  correctly and must be left untouched, not overwritten with scanRange's "nothing new yet" starting values.
- *  `result.runsSeen` is only this call's delta (scanRange starts counting from 0 every call), so it's ADDED to
- *  the previously stored run_count, not written over it. */
-function writeMetaStateCatchUp(db: SqliteDb, logPath: string, before: { upto: number; lineCount: number; runCount: number }, result: ScanResult): void {
+ *  `result.maxRun` covers only this call's new lines, so the stored max_run is kept when it is higher. */
+function writeMetaStateCatchUp(db: SqliteDb, logPath: string, before: { upto: number; lineCount: number; maxRun: number }, result: ScanResult): void {
   if (result.upto === before.upto) return; // no complete new line: nothing to persist
   setMeta(db, 'upto', String(result.upto));
   setMeta(db, 'line_count', String(result.lineCount));
-  setMeta(db, 'run_count', String(before.runCount + result.runsSeen));
+  setMeta(db, 'max_run', String(Math.max(before.maxRun, result.maxRun)));
   setMeta(db, 'fp_start', String(result.lastLineStart));
   setMeta(db, 'fingerprint', fingerprintNow(logPath, result.lastLineStart, result.upto));
 }
@@ -1133,10 +1133,7 @@ function handleFromSql(db: SqliteDb): IndexHandle {
       const row = stFindOffset.get(id);
       return row ? Number(row.offset) : undefined;
     },
-    // A line count (run_count in meta), not SELECT COUNT(*) FROM runs — see applyLine's comment: `runs.id` is a
-    // PK (INSERT OR REPLACE), which a real ledger's id-assignment invariant never collides, but nextRunNumber
-    // must still count LINES the way readLedger's own linear scan always has, matching the fallback exactly.
-    runCount: () => Number(getMeta(db, 'run_count') ?? '0'),
+    runCount: () => Number(getMeta(db, 'max_run') ?? '0'),
     upto: () => Number(getMeta(db, 'upto') ?? '0'),
     lineCount: () => Number(getMeta(db, 'line_count') ?? '0'),
     isBlocked: (id) => {
@@ -1288,7 +1285,7 @@ function rebuildToDisk(paths: Mm3Paths, Db: DatabaseSyncCtor): SqliteDb {
     let result: ScanResult;
     try {
       db.exec('BEGIN');
-      result = log && log.st.size > 0 ? scanRange(log.fd, 0, log.st.size, sqlSink(stmts), shownLog(paths), 0, 0) : { upto: 0, lineCount: 0, runsSeen: 0, lastLineStart: 0, lastLineRaw: '' };
+      result = log && log.st.size > 0 ? scanRange(log.fd, 0, log.st.size, sqlSink(stmts), shownLog(paths), 0, 0) : { upto: 0, lineCount: 0, maxRun: 0, lastLineStart: 0, lastLineRaw: '' };
     } finally {
       if (log) closeSync(log.fd);
     }

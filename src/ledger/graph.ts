@@ -59,6 +59,7 @@ import { getSqliteCtor, normalizeRecordMdl, readRecordAt, stripLines } from './i
 import { isContractRun, type ContractRun, type LedgerRecord, type OutcomeRecord } from './log.ts';
 import { statLog, withLock } from './lock.ts';
 import { ensureDir, type Mm3Paths } from './paths.ts';
+import { MDL_KEYS } from '../contract/mdl-fields.ts';
 
 // Bumped to '2' (from '1') here: the PK (p, s, o, run) WITHOUT ROWID orders `triples` by predicate first, so
 // neither an OUTBOUND walk (`WHERE s = ?`, any predicate — `graphAround`'s own out-edges and `traverse`'s
@@ -211,6 +212,17 @@ function gateScore(gate: string | undefined): number | null {
   return gate === 'pass' ? 1 : gate === 'fail' ? 0 : gate === 'unsure' ? 0.5 : null;
 }
 
+/** A stored mdl block's custom keys. The ledger keeps them flat beside the built-in ones (a request is recorded as
+ *  written), so they are every key that isn't a built-in (`nodes` is the old name of `uses`); a nested `extras`
+ *  object, the shape types.ts describes, is read too. */
+export function mdlExtras(mdl: unknown): Record<string, unknown> {
+  if (!mdl || typeof mdl !== 'object') return {};
+  const { extras, ...rest } = mdl as Record<string, unknown>;
+  const flat = Object.entries(rest).filter(([k]) => !MDL_KEYS.includes(k) && k !== 'nodes');
+  const nested = extras && typeof extras === 'object' && !Array.isArray(extras) ? Object.entries(extras) : extras === undefined ? [] : [['extras', extras] as const];
+  return Object.fromEntries([...flat, ...nested]);
+}
+
 /** One contract run's own triples (the predicate list). `mdlConfig` is the effective project config's
  *  `mdl:` overrides (`resolveConfig(...).config.mdl`), resolved once per `refreshGraph` call, never per line. */
 function ingestContractRun(db: GraphDb, rec: ContractRun, mdlConfig: Record<string, MdlFieldOverride>): void {
@@ -337,17 +349,17 @@ function ingestContractRun(db: GraphDb, rec: ContractRun, mdlConfig: Record<stri
 
   // 15. solves — deliberately NOT stored; see this module's own header comment.
 
-  // 16. custom / config-driven fields (mdl.extras) — an unconfigured custom key stays a property only (no
+  // 16. custom / config-driven fields (mdlExtras) — an unconfigured custom key stays a property only (no
   // triple); a configured one promotes to a node, optionally cross-linked to `where`/item places via `link`.
-  const extras = mdl?.extras;
-  if (extras) {
+  const extras = mdlExtras(mdl);
+  if (Object.keys(extras).length) {
     const places = runPlaces(rec);
     for (const [key, rawValue] of Object.entries(extras)) {
       const override = mdlConfig[key];
       if (!override) continue; // undeclared custom key: property-only, never promoted into the graph
       const predicate = override.as ?? key;
       const values = Array.isArray(rawValue) ? rawValue : [rawValue];
-      for (const v of values) {
+      for (const v of values.map(String)) {
         const valueNode = nodeId(db, 'value', v.toLowerCase().trim());
         addTriple(db, predicate, runNode, valueNode, RUN, 'declared', null);
         if (override.link === 'where') {
@@ -651,28 +663,33 @@ export interface CallStat {
   /** 'none' marks a fallback row: a pre-telemetry record with no `telemetry` array at
    *  all — its own aggregate `calls`/`costUsd`/`adapter`/`model` stand in, so an old ledger still shows its
    *  calls and cost instead of silently vanishing from this view. */
-  source: 'provider' | 'cache' | 'none';
+  /** 'failed' is a paid call that failed: one per failed record, with what it cost. */
+  source: 'provider' | 'cache' | 'none' | 'failed';
   calls: number;
   tokens: number;
   costUsd: number;
   savedUsd: number;
+  /** Failed paid calls whose cost the provider never said; not in costUsd. */
+  unknownCost?: number;
 }
 
 /** Telemetry rollup (cost/tokens/latency-adjacent counts, by day/verb/model/source): the hot tier does not
  *  index `telemetry` (it lives inside each run's full JSON body), so this reads full records via
- *  `readRecordAt` for a WINDOWED, CAPPED run set (default the last 30 days, and a hard run
- *  cap regardless), never a full-ledger scan. A run written before telemetry existed (or any run whose `telemetry`
- *  simply wasn't recorded) carries no `telemetry` array — rather than drop it from this view entirely, its own
- *  `calls`/`costUsd`/`adapter`/`model` (always present, every schema version) fill in one `source: 'none'` row
- *  per day/verb/model, with `tokens`/`savedUsd` left at 0 (unknown at that granularity). */
-export function callStats(paths: Mm3Paths, opts: { sinceIso?: string; limit?: number } = {}): CallStat[] {
+ *  `readRecordAt` for every run in the window (default the last 30 days), never a full-ledger scan, plus the
+ *  window's paid calls that failed (source 'failed': no run id, but the money was spent). No row cap: these are
+ *  totals. A run written before telemetry existed (or any run whose `telemetry` simply wasn't recorded) carries no
+ *  `telemetry` array — rather than drop it from this view entirely, its own `calls`/`costUsd`/`adapter`/`model`
+ *  (always present, every schema version) fill in one `source: 'none'` row per day/verb/model, with
+ *  `tokens`/`savedUsd` left at 0 (unknown at that granularity). */
+export function callStats(paths: Mm3Paths, opts: { sinceIso?: string } = {}): CallStat[] {
   if (!existsSync(paths.index)) return [];
   const since = opts.sinceIso ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const limit = Math.min(Math.max(opts.limit ?? 500, 1), 5000);
   let rows: Record<string, unknown>[];
   const db = openGraphDb(paths.index);
   try {
-    rows = db.prepare('SELECT offset, verb, ts FROM runs WHERE ts >= ? ORDER BY ts DESC LIMIT ?').all(since, limit);
+    rows = db
+      .prepare('SELECT offset, ts FROM spend WHERE ts >= ? UNION SELECT offset, ts FROM runs WHERE ts >= ?') // every paid line, plus free runs
+      .all(since, since);
   } catch {
     return [];
   } finally {
@@ -681,8 +698,17 @@ export function callStats(paths: Mm3Paths, opts: { sinceIso?: string; limit?: nu
   const agg = new Map<string, CallStat>();
   for (const row of rows) {
     const rec = readRecordAt(paths.log, Number(row.offset));
-    if (!rec || !isContractRun(rec)) continue;
     const day = String(row.ts).slice(0, 10);
+    if (rec?.kind === 'failed') {
+      const key = `${day}\u0000${rec.verb}\u0000${rec.model}\u0000failed`;
+      const cur = agg.get(key) ?? { day, verb: rec.verb, model: rec.model, source: 'failed' as const, calls: 0, tokens: 0, costUsd: 0, savedUsd: 0 };
+      cur.calls += 1;
+      cur.costUsd += rec.costUsd ?? 0;
+      if (rec.costUsd === null) cur.unknownCost = (cur.unknownCost ?? 0) + 1;
+      agg.set(key, cur);
+      continue;
+    }
+    if (!rec || !isContractRun(rec)) continue;
     if (rec.telemetry && rec.telemetry.length) {
       for (const t of rec.telemetry) {
         const model = t.source === 'provider' ? t.model : 'reused';
@@ -746,8 +772,7 @@ export function undeclaredFieldSamples(paths: Mm3Paths, opts: { knownKeys: reado
       } catch {
         continue;
       }
-      const extras = (parsed as { mdl?: { extras?: Record<string, unknown> } } | null)?.mdl?.extras;
-      if (!extras || typeof extras !== 'object') continue;
+      const extras = mdlExtras((parsed as { mdl?: unknown } | null)?.mdl);
       for (const [key, rawValue] of Object.entries(extras)) {
         if (known.has(key)) continue;
         let entry = byKey.get(key);

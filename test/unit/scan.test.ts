@@ -155,7 +155,7 @@ describe('scan', () => {
     expect(r.text).toContain('cost estimated from tokens (no live pricing reported)');
   });
 
-  it('a changed function forces exactly one new call carrying only it; the unchanged one stays reused [C-036] [C-214]', async () => {
+  it('a changed function forces exactly one new call asking only about it; the unchanged one stays reused [C-036] [C-214]', async () => {
     const { root, paths } = tempProject(FILES);
     const provider = stubProvider({ yes: (q) => (q.id.endsWith('bad#1') ? 0.9 : 0.1) });
     await runScan(REQUEST, { paths, provider, env });
@@ -173,7 +173,7 @@ describe('scan', () => {
     // (bad's changed, good's didn't) — bad's own text changing moves that concatenation, so the goal itself
     // is no longer reused either, and rides this same call (first in the questions list) alongside bad's 11.
     expect(secondCall.questions.map((q) => q.id)).toEqual(['goal', ...Array.from({ length: 11 }, (_, i) => `src/a.ts/bad#${i + 1}`)]);
-    expect(Object.keys(secondCall.state.items ?? {})).toEqual(['src/a.ts/bad']); // and it carries only that function
+    expect(Object.keys(secondCall.state.items ?? {})).toEqual(['src/a.ts/bad', 'src/b.ts/good']); // the goal is judged on all of it
     expect(r2.text).toContain('reused: 1'); // src/b.ts/good, unchanged, is still free
   });
 
@@ -218,19 +218,15 @@ describe('scan', () => {
     expect(r.text).toContain('next: the goal missed though every part passed · fix what is missing, then run it again');
   });
 
-  it('a glob matching nothing and a missed goal: next says every item was skipped, not a crash [C-071]', async () => {
+  it('a glob matching nothing stops before any call, naming the pattern', async () => {
     const { paths } = tempProject(FILES); // FILES are on disk, but the pattern below matches none of them
     const NOTHING_MATCHES = REQUEST.replace('file: src/*.ts', 'file: src/nope/*.ts');
-    // Nothing to grade at all (zero files matched, so zero functions); the goal still rides its own call and misses.
     const provider = stubProvider({ yes: () => 0.1 });
     const r = await runScan(NOTHING_MATCHES, { paths, provider, env });
-    expect(r.exit).toBe(0);
-    expect(provider.calls).toHaveLength(1); // the goal alone
-    expect(r.text).toContain('scanned: {file: 0, function: 0}');
-    expect(r.text).toContain('gate: fail');
-    expect(r.text).toContain('passing: 0');
-    expect(r.text).toContain('reused: 0');
-    expect(r.text).toContain('next: every item was skipped · raise depth or narrow over, then run it again');
+    expect(r.exit).toBe(2);
+    expect(r.text).toContain('✖ mak.over.file: "src/nope/*.ts" matched no files');
+    expect(provider.calls).toHaveLength(0);
+    expect(readLedger(paths)).toEqual([]);
   });
 
   it('a rehearsal adapter (fake) labels its notes "not evidence" (BRIEF §5) [C-092]', async () => {

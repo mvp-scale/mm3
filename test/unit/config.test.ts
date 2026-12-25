@@ -131,9 +131,9 @@ describe('resolveJevConfig / selectProvider: fileConfig is purely additive', () 
   });
 
   it('fileConfig fills in model/baseURL/timeoutMs/retries/backoffMs only when env is silent', () => {
-    const r = resolveJevConfig({}, { fileConfig: { model: 'jev-2.0.0', baseURL: 'https://proxy.example.com', timeoutMs: 9000, retries: 5, backoffMs: 250 } });
+    const r = resolveJevConfig({}, { fileConfig: { model: 'jev-2.0.0', baseURL: 'http://localhost:8787', timeoutMs: 9000, retries: 5, backoffMs: 250 } });
     expect(r.model).toBe('jev-2.0.0');
-    expect(r.baseURL).toBe('https://proxy.example.com');
+    expect(r.baseURL).toBe('http://localhost:8787');
     expect(r.timeoutMs).toBe(9000);
     expect(r.retries).toBe(5);
     expect(r.backoffMs).toBe(250);

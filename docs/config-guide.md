@@ -43,12 +43,14 @@ budget:
 
 ```yaml
 provider: typesafe              # also: MM3_PROVIDER
-baseURL: https://api.typesafe.ai   # also: TYPESAFE_BASE_URL
+baseURL: https://api.typesafe.ai   # only localhost or this default here; another host goes in TYPESAFE_BASE_URL
 model: jev-1.16.0               # also: JEV_MODEL
 timeoutMs: 20000                # also: JEV_TIMEOUT_MS
 retries: 2
 backoffMs: 1000
 ```
+
+**Breaking in 0.1.6:** a `config.yaml` that names a proxy or mirror in `baseURL` now stops. This file is usually committed, so it could send your key and code to a host someone else chose. Set `TYPESAFE_BASE_URL` in your own environment (or `~/.config/mm3/env`) instead, and remove the `baseURL` line.
 
 ### Pricing: what a call costs, per model
 

@@ -6,8 +6,8 @@
  * and the response carries an extra scanned: {layer: count, ...} line.
  */
 import { providerIdentity } from '../classifier/select.ts';
-import { configOf } from '../config/load.ts';
-import { gradeItems, goalGate, sweepGate, worstFirst } from '../contract/grade.ts';
+import { classifierFileConfig, configOf } from '../config/load.ts';
+import { worstFirst } from '../contract/grade.ts';
 import { m, type Value } from '../contract/emit.ts';
 import type { Category } from '../contract/types.ts';
 import { effectiveMdlFields } from '../contract/mdl-fields.ts';
@@ -17,9 +17,9 @@ import { createCodeResolver } from '../evidence/units.ts';
 import type { NewContractRun } from '../ledger/log.ts';
 import { cacheTelemetry, reusedAgeNotes } from '../ledger/reuse.ts';
 import { actorOf, createdNote, preflight } from './pay.ts';
-import { contractLimits, loadRequest } from './request.ts';
-import { commonNotes, COST_ESTIMATED_NOTE, probeWarnings, respondText, reusedIds, sweepEntry, sweepNext, mdlRecorded } from './respond.ts';
-import { itemRecords, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep, sweepDryRun } from './sweep.ts';
+import { contractLimits, loadRequest, stopText } from './request.ts';
+import { commonNotes, COST_ESTIMATED_NOTE, probeWarnings, respondText, cutNext, reusedIds, sweepEntry, sweepNext, mdlRecorded } from './respond.ts';
+import { gradeSweep, itemRecords, nothingToAsk, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep, sweepDryRun } from './sweep.ts';
 import type { VerbContext, VerbResult } from './types.ts';
 
 // A scan only ever looks at what over: names — nothing says so if that misses the file most likely
@@ -62,8 +62,11 @@ export async function runScan(text: string, ctx: VerbContext): Promise<VerbResul
   const notes: string[] = [];
 
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const plan = planSweep(request, who, ctx.paths, ctx.dryRun ?? false, { resolve: createCodeResolver(ctx.paths.root, notes, cfg.evidence.maxFiles) }, { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence });
+
+  const nothing = nothingToAsk(request, plan, notes);
+  if (nothing) return { exit: 2, text: stopText([nothing], 'scan') };
 
   if (ctx.dryRun) return sweepDryRun(plan, identity, probeWarnings(request.mak));
 
@@ -81,11 +84,9 @@ export async function runScan(text: string, ctx: VerbContext): Promise<VerbResul
   // The `?? []`, not a bang-assertion: a layer nobody asked about (like the contract example's `file`) has no
   // entry in mak.layers at all, and must still grade as 'none' rather than throw.
   const categoriesOf = (layer: string): readonly Category[] => request.mak.layers.find((l) => l.name === layer)?.categories ?? [];
-  const grades = gradeItems(plan.items, categoriesOf, statusOf, answers);
+  const { grades, goal: goalGrade, gate } = gradeSweep(plan, categoriesOf, statusOf, answers);
 
   const goalAnswer = answers['goal'] as { kind: 'yesno'; p: number };
-  const goalGrade = goalGate(goalAnswer.p);
-  const gate = sweepGate(goalGrade, grades);
 
   const graded = [...grades.values()].filter((g) => g.status === 'asked' || g.status === 'reused');
   const worst = worstFirst(grades.values()); // every failing/unsure item, worst first — not tree order like loop
@@ -113,7 +114,7 @@ export async function runScan(text: string, ctx: VerbContext): Promise<VerbResul
         ['reused', reused],
       ),
       mdlRecorded(request.mdl),
-      sweepNext(id, gate, worst, graded, 'act on it'),
+      cutNext(plan.cutItems.size > 0, gate, sweepNext(id, gate, worst, graded, 'act on it', [...grades.values()].filter((g) => g.status === 'skipped').length)),
       commonNotes(
         [...loaded.notes, ...notes, ...plan.splitNotes, ...reusedAges, ...(pre.value.created ? [createdNote(pre.value.state)] : []), ...(costEstimated ? [COST_ESTIMATED_NOTE] : [])],
         `${calls} call${calls === 1 ? '' : 's'} · ${plan.askedQuestions} question${plan.askedQuestions === 1 ? '' : 's'} · ${budget}`,

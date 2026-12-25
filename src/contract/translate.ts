@@ -53,8 +53,8 @@ export function toClassifierQuestion(q: AskedQuestion): ClassifierQuestion {
   const ask = redact(q.text);
   const item = q.item === undefined ? {} : { item: redact(q.item) };
   if (q.kind === 'yesno') return { type: 'noul', id: q.id, ask, ...item };
-  if (q.kind === 'scale') return { type: 'score', id: q.id, ask, levels: q.levels ?? [], ...item };
-  return { type: 'choice', id: q.id, ask, options: Object.fromEntries((q.options ?? []).map((o) => [o, o])), ...item };
+  if (q.kind === 'scale') return { type: 'score', id: q.id, ask, levels: (q.levels ?? []).map(redact), ...item };
+  return { type: 'choice', id: q.id, ask, options: Object.fromEntries((q.options ?? []).map((o) => [redact(o), redact(o)])), ...item };
 }
 
 /** Same question, same evidence → same key (32 hex chars). */
@@ -67,8 +67,9 @@ export function answerKey(evidence: string, q: AskedQuestion): string {
 
 /** A sweep item's key. Marked apart from the keys used before 0.1.6: those sweeps could send a file blank and still save an
  *  answer under the full file's key, and nothing in the record says which, so none of them is reused. */
-export function sweepKey(evidence: string, q: AskedQuestion): string {
-  return answerKey(`sent whole\n${evidence}`, q);
+export function sweepKey(evidence: string, q: AskedQuestion, cutAt?: number): string {
+  // A cut answer holds for that limit only; the mark is a suffix, so drill can still tell which code was judged.
+  return `${answerKey(`sent whole\n${evidence}`, q)}${cutAt === undefined ? '' : `~cut${cutAt}`}`;
 }
 
 /** The evidence of a one-subject run: its code files, in path order. */

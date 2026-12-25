@@ -161,8 +161,10 @@ describe('planSweep + runSweep (the contract loop example)', () => {
       const splitQuestionCount = partPlan.call!.questions.length + partPlan.extraCalls.reduce((n, c) => n + c.questions.length, 0);
       expect(splitQuestionCount).toBe(unsplitPart.call!.questions.length);
 
-      // Each split call's own evidence only names items its own questions actually reference.
-      for (const call of [partPlan.call!, ...partPlan.extraCalls]) {
+      // Each split call's own evidence only names items its own questions actually reference; the call with the
+      // goal also carries the rest, because the goal is judged on all of them.
+      expect(Object.keys(partPlan.call!.state.items ?? {})).toEqual(Object.keys(unsplitPart.call!.state.items ?? {}));
+      for (const call of partPlan.extraCalls) {
         const itemIds = new Set(call.questions.map((q) => q.item).filter((x): x is string => x !== undefined));
         if (itemIds.size) expect(new Set(Object.keys(call.state.items ?? {}))).toEqual(itemIds);
       }
@@ -189,7 +191,8 @@ describe('planSweep + runSweep (the contract loop example)', () => {
       const sent = Object.assign({}, ...calls.map((c) => c.state.items)) as Record<string, string>;
       expect(sent).toEqual(items.call!.state.items);
       expect(Object.values(sent).every((t) => t.length > 0)).toBe(true);
-      expect(calls.flatMap((c) => c.questions)).toEqual(items.call!.questions);
+      // The goal is asked again wherever it has to see more code; every other question is asked once, in order.
+      expect(calls.flatMap((c) => c.questions).filter((q) => !q.id.startsWith('goal~'))).toEqual(items.call!.questions);
       expect(plan.splitNotes.some((n) => n.includes(`evidence.totalChars: ${totalChars}`))).toBe(true);
     });
 

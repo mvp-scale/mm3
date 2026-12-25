@@ -216,6 +216,18 @@ export function briefLines(ledger: LedgerRecord[], npmVersion: string): string[]
   return ceremonyBrief(cer.started, cer.finished, before);
 }
 
+type CheckRun = { name: string; status: string; conclusion: string | null };
+
+/** Every check run on a commit. GitHub hands them out a page at a time (30 unless asked, at most 100), so this reads pages until it has the total GitHub states, or a page comes back empty. */
+function checkRuns(io: Io, head: string): { runs: CheckRun[]; total: number } {
+  const runs: CheckRun[] = [];
+  for (let page = 1; ; page++) {
+    const got = JSON.parse(io.gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs?per_page=100&page=${page}`, '--jq', '{total_count, check_runs: [.check_runs[] | {name, status, conclusion}]}'])) as { total_count: number; check_runs: CheckRun[] };
+    runs.push(...got.check_runs);
+    if (runs.length >= got.total_count || got.check_runs.length === 0) return { runs, total: got.total_count };
+  }
+}
+
 /** After everything ran: what a person looking at the branch, npm and CI would see, each read from there. The version must be the plain number and nothing else. */
 export function verify(m: Manifest, io: Io): Check[] {
   io.git(['fetch', '-q', '--tags', 'origin', 'nightly']);
@@ -223,8 +235,8 @@ export function verify(m: Manifest, io: Io): Check[] {
   const short = head.slice(0, 7);
   const tag = io.npmTags().nightly ?? '';
   const built = tag ? io.npmHead(tag) : '';
-  const runs = JSON.parse(io.gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs`, '--jq', '[.check_runs[] | {name, status, conclusion}]'])) as Array<{ name: string; status: string; conclusion: string | null }>;
-  const ci = rollupProblem(runs.map((r) => ({ name: r.name, status: r.status.toUpperCase(), conclusion: (r.conclusion ?? '').toUpperCase() })));
+  const { runs, total } = checkRuns(io, head);
+  const ci = runs.length < total ? `read ${runs.length} of ${total} check runs` : rollupProblem(runs.map((r) => ({ name: r.name, status: r.status.toUpperCase(), conclusion: (r.conclusion ?? '').toUpperCase() })));
   const v = pkgVersion(show(io, 'origin/nightly', 'package.json'));
   return [
     { id: 'npm nightly is a plain x.y.z version', ok: versionProblem(tag, 'npm nightly') === undefined, detail: versionProblem(tag, 'npm nightly') ?? tag },

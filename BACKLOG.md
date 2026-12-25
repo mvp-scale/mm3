@@ -44,6 +44,15 @@ A journey asks what one agent can do on a $1 cap that covers everything, using t
 - Nightly publishes at 07:00 UTC when `nightly` changed. A release is by hand: tag `vX.Y.Z` on `main`, run the publish workflow. `nightly` is at 0.1.1; `0.1.0` is out.
 - **Anthropic directory listing (optional).** Run `claude plugin validate --strict .`, work through Anthropic's pre-submission checklist, and confirm the local Node MCP server behaves outside Claude Code.
 
+## From the 0.1.6 review (2026-12-25)
+
+- **Verdicts:** a sweep `replay` whose file is blank at `before` passes with only a note. `replay` should use the parent run's depth, not always 10 items. A pass level listed twice counts twice. One name used under both concerns and decisions hides the failing one. `where:` globs with a wildcard inside braces miss files. A goal or list item wrapped so `#12` starts a line is still cut. `replay` says an item is gone when its file only switched to being sent whole.
+- **Money:** a paid reply that can't be read isn't recorded. The first `report` on 20,000+ runs holds the ledger too long, so a paid run finishing then loses its answer. One edited file in a very large sweep resends every file for the goal.
+- **Safety:** refuse `init` and `mcp` when called through the MCP tool. Say in the notes when redaction changed the code that was judged. `config --load` accepts the gateway address that a direct-key run refuses.
+- **Install:** `npx … init` registers npx's cache folder as the plugin source. Before the plugin uses the launcher, it must compare versions and name a missing curl or wget. `mm3 init` needs one real Windows run in CI.
+- **Release:** a new ceremony whose number clashes with a local one is dropped. `passed` and DO NOT SHIP can disagree. A job with no trials counts as passing. The publish, promote and read-back steps have no test.
+- **Readiness:** Claude Code 2.1.358 no longer checks plugin servers in an untrusted folder, so the check reports a false failure for its plugin route.
+
 ## Ideas, post-v1 (not committed)
 
 - **`mm3 key set`:** store the TypeSafe key in the OS keychain through platform tools, with no new dependency. The CLI reads it when no env var is set.

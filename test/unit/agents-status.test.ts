@@ -86,7 +86,7 @@ describe('the one-time agents: note on a real run [C-234]', () => {
 
   it('scan and loop carry it on a first run too', async () => {
     for (const verb of ['scan', 'loop'] as const) {
-      const { paths } = tempProject(SRC);
+      const { paths } = tempProject({ ...SRC, 'src/handlers/user.ts': 'export function findUser() { return 1; }\n' });
       const yaml = readFileSync(`test/fixtures/requests/valid/${verb}.yaml`, 'utf8');
       const r = await (verb === 'scan' ? runScan : runLoop)(yaml, { paths, provider: stubProvider(), env: {} });
       expect(notesOf(r.text)).toContain(NO_BLOCK);

@@ -4,9 +4,23 @@ Newest first. Each entry says what you can now do, and the number is the pull re
 
 ## Unreleased: 0.1.6, on the nightly build
 
+- **This is breaking for a `config.yaml` that names a proxy or mirror.** A project file can no longer choose where your key and code are sent: `baseURL` there is honoured only for localhost or the default address. Set `TYPESAFE_BASE_URL` in your own environment instead. Before this, a repository could send them to any host while `doctor` and `--dry-run` showed the default.
 - **This is breaking for saved answers.** MM3 now uses Jev 1.16. Answers are kept per version, so each project's first run after the update asks again (a fraction of a cent). To stay on the old version, set `model: jev-1.13.0` in `.mm3/config.yaml`.
 - **Fixed: large sweeps judged files they never sent.** Past 60,000 characters of code, a `scan`, `drill` or `loop` sent the remaining files blank and still graded them, with no warning. They are now sent in more calls, and a file cut to the per-file limit is named in the notes. Re-run past sweeps that read a lot of code.
+- **Fixed: code that was only partly read could pass.** When code is cut to `evidence.perItemChars`, a gate that would be `pass` is now `unsure`, `next:` says how to read the rest, and raising the limit asks again.
 - **Fixed: a picture or other binary file was read as text**, sent as garbage and graded. Named in `where:` it now stops the request; a sweep skips it and says so.
+- **Fixed: secrets could reach the classifier or the ledger.** More key shapes are redacted (GitHub, Stripe, Google, GitLab, JWT, `*_PASS`, typed assignments and others), a line range inside a private key no longer sends it, a choice option or scale level that would be redacted stops and asks to be renamed, and your own key pasted into a goal or into `config.yaml` is never stored. `config --load` no longer calls a refused `baseURL` valid.
+- **Fixed: `function: each` cut or dropped code** in ordinary TypeScript, JSX, Java and C#. Whenever a function would be left out or can't be split cleanly (an inline handler, an object method, a wrapped component), the whole file is now sent, and a note says so. Re-run past sweeps by function.
+- **Fixed: a sweep could pass on code it had not judged:** the goal on a re-run saw only the changed items, a pattern that matched nothing still paid and passed, a `replay` passed when items had disappeared, items over the cap were not reported, and a cut file was named only the first time.
+- **Fixed: `drill` after an edit could judge a different function**, using old line numbers or a repeated name's place in the file.
+- **Fixed: a `where` range past the end of a file was graded as blank**, and a goal or a `loop` item containing ` #` was silently cut there. An empty file is no longer graded.
+- **Fixed: `replay` could lose files** (non-ASCII names, very large file lists) or follow a symlink out of the project.
+- **Fixed: two runs could get the same id** after a damaged ledger line was removed, and the budget lost one's spend.
+- **Fixed: `report calls` stopped at 500 runs** and left out failed paid calls, including those of unknown cost; `report fields` never found your own `mdl` keys.
+- **Fixed: a plugin installed in one project counted as installed in every other.**
+- **Fixed: `init` on Windows could not start `npm` or `claude`, and installs were cut off after 5 seconds.**
+- **Fixed: the README quickstart failed in a new project.**
+- **Fixed: the release check read only the first 30 CI results.**
 - **Fixed: `view` ignored a version pinned in `config.yaml`.**
 - **Fixed: a project's own `pricing:` was shown but not used** for cost estimates, so a dollar cap could not hold for a model MM3 has no price for.
 - **Fixed: a `replay` that failed halfway lost track of what it had already spent.**

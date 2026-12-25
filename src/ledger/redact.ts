@@ -25,6 +25,15 @@ const PATTERNS: RegExp[] = [
   /npm_[A-Za-z0-9]{30,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /xox[abprs]-[A-Za-z0-9-]{10,}/g,
+  /github_pat_[A-Za-z0-9_]{20,}/g,
+  /[sr]k_live_[A-Za-z0-9]{16,}/g,
+  /\bAIza[0-9A-Za-z_-]{30,}/g,
+  /glpat-[A-Za-z0-9_-]{20,}/g,
+  /\bASIA[0-9A-Z]{16}\b/g,
+  /vck_[A-Za-z0-9_-]{20,}/g,
+  /xapp-[A-Za-z0-9-]{10,}/g,
+  // A JWT: three base64url parts, the first two starting "eyJ" (a JSON object). Starts only at the start of a run.
+  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{8,}/g,
   // A key with no END line (cut off by a line range, or pasted in part) is redacted to the end: fail closed.
   /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY-----|[\s\S]*)/g,
 ];
@@ -45,12 +54,21 @@ const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2
 // match there is a narrow, correct fix: it leaves every genuine `key: <secret-shaped-value>` pair caught
 // exactly as before (verified in redact.test.ts alongside the regression case), and only stops the match from
 // starting where the "value" is actually a nested structure, not a secret.
-const KEY_VALUE = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:api[_-]?key|token|secret|password|passwd)[A-Za-z0-9_]{0,64})(['"]?)(\s*[:=]\s*)(['"]?)(?![{[])[^\s'"]{8,}\4/gi;
+const KEY_VALUE = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:api[_-]?key|token|secret|password|passwd|(?:_pass|private_?key)(?![A-Za-z0-9_]))[A-Za-z0-9_]{0,64})(['"]?)(\s*[:=]\s*)(['"]?)(?![{[])[^\s'"]{8,}\4/gi;
 const BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+// Basic only next to an Authorization name: "Basic authentication" in prose has the same shape as a value.
+const BASIC = /(authorization['"`]?\]?\s{0,8}[:=,]\s{0,8}['"`]?Basic)\s+[A-Za-z0-9+/]{8,}={0,2}/gi;
+// Two shapes KEY_VALUE can't see, both with a quoted value. `_pass` and `private_key` count only at the end of a
+// name (privateKeyPath and all_passed are not secrets). TYPED: `apiKey: string = "…"`. PHRASE: a password with
+// spaces (typed or not), only where the name ends in password/passwd/_pass (passwordLabel is a UI string).
+const TYPED = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:api[_-]?key|token|secret|password|passwd|(?:_pass|private_?key)(?![A-Za-z0-9_]))[A-Za-z0-9_]{0,64}\??\s{0,8}:\s{0,8}[A-Za-z_][A-Za-z0-9_.<>[\]| ]{0,60}?=\s{0,8}[bru]?)(['"`])[^\s'"`]{8,}\2/gi;
+const PHRASE = /(?<![A-Za-z0-9])([A-Za-z0-9_]{0,64}(?:password|passwd|_pass)['"]?(?:\??\s{0,8}:\s{0,8}[A-Za-z_][A-Za-z0-9_.<>[\]| ]{0,60}?=|\s{0,8}[:=])\s{0,8}[bru]?)(['"`])((?:(?!\2)[^\\\r\n]|\\.){8,})\2/gi;
 
 /** Secret-shaped redaction only; emails are kept. For identities (actor, by), which must stay comparable. */
 export function redactSecrets(text: string): string {
-  let out = text.replace(KEY_VALUE, (_m, key: string, quote: string, sep: string) => `${key}${quote}${sep}[redacted]`);
+  // The quoted shapes go first: KEY_VALUE would take a type name (`: SecretString =`) and leave the value.
+  let out = text.replace(TYPED, '$1$2[redacted]$2').replace(PHRASE, (m, head: string, quote: string, value: string) => (/\s/.test(value) ? `${head}${quote}[redacted]${quote}` : m)).replace(BASIC, '$1 [redacted]');
+  out = out.replace(KEY_VALUE, (_m, key: string, quote: string, sep: string) => `${key}${quote}${sep}[redacted]`);
   out = out.replace(BEARER, (_m, word: string) => `${word} [redacted]`);
   for (const p of PATTERNS) out = out.replace(p, '[redacted]');
   for (const s of registeredSecrets) if (out.includes(s)) out = out.split(s).join('[redacted]');

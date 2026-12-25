@@ -22,7 +22,7 @@ import { removeStoredKey, resolveStoredKey } from './keystore.ts';
 import { findOnPath, npmGlobalPrefix } from './npm-info.ts';
 import { marketplaceExists, pluginCacheDir, pluginStatus, removeMarketplace, removePluginCacheDir, uninstallPlugin } from './plugin.ts';
 import { confirm, type PromptIO } from './prompt.ts';
-import type { Runner } from './runner.ts';
+import { INSTALL_TIMEOUT_MS, type Runner } from './runner.ts';
 import { removeStandalone, standaloneBinPath, standalonePluginDir } from './standalone.ts';
 
 export interface UninstallFlags {
@@ -90,7 +90,7 @@ function detectInstallMode(ctx: UninstallCtx): { mode: InstallMode; npmPrefix?: 
  *  they're left alone unless the user is explicitly clearing out everything. Names what it found before asking,
  *  and folds anything kept or that failed into `manual` for the final backup block. */
 async function stepPlugin(flags: UninstallFlags, ctx: UninstallCtx, manual: string[]): Promise<string[]> {
-  const status = pluginStatus(ctx.runner);
+  const status = pluginStatus(ctx.runner, [ctx.cwd]);
   const scopesToRemove = flags.all ? status.scopes : status.scopes.filter((s) => s === 'project');
   const marketplace = flags.all && marketplaceExists(ctx.runner);
   const cacheDirExists = flags.all && existsSync(pluginCacheDir(ctx.homeDir));
@@ -241,7 +241,7 @@ async function stepCli(flags: UninstallFlags, ctx: UninstallCtx, manual: string[
       : loc.mode === 'user'
         ? ['uninstall', '-g', '--prefix', loc.npmPrefix ?? '', ctx.pkgName]
         : ['uninstall', ctx.pkgName];
-  const r = ctx.runner('npm', args);
+  const r = ctx.runner('npm', args, { timeoutMs: INSTALL_TIMEOUT_MS });
   if (r.status !== 0) {
     manual.push(`cli: npm ${args.join(' ')}`);
     return [line('problem', 'cli', `npm ${args.join(' ')} failed → ${r.stderr.trim().split('\n')[0] ?? "see npm's own output"}`)];

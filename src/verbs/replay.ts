@@ -13,8 +13,8 @@
  * top-level, self-contained over: a scan or loop stores.
  */
 import { providerIdentity } from '../classifier/select.ts';
-import { configOf } from '../config/load.ts';
-import { combine, gradeItems, gradeSubject, goalGate, sweepGate, worstFirst, type CategoryGrade, type ItemGrade, type Mark } from '../contract/grade.ts';
+import { classifierFileConfig, configOf } from '../config/load.ts';
+import { combine, cutGate, gradeSubject, goalGate, sweepGate, worstFirst, type CategoryGrade, type ItemGrade, type Mark } from '../contract/grade.ts';
 import { firstStringLayer } from '../contract/layers.ts';
 import { answerKey, goalQuestion, subjectEvidence, subjectQuestions, type AskedQuestion } from '../contract/translate.ts';
 import type { Answer, Category, Gate, Request } from '../contract/types.ts';
@@ -23,13 +23,14 @@ import { isGitOption, readGitEvidence, resolveRefSha, WHOLE_FILE_NOTE } from '..
 import { createCodeResolver, createCodeResolverAt } from '../evidence/units.ts';
 import { findRun, isContractRun, type ContractRun, type NewContractRun, type TelemetryEntry } from '../ledger/log.ts';
 import { redact } from '../ledger/redact.ts';
+import { clip } from '../util/text.ts';
 import { cacheTelemetry, lookupAnswers, reusedAgeNotes, type Reusable } from '../ledger/reuse.ts';
 import { m, type Value } from '../contract/emit.ts';
 import type { Mm3Config } from '../config/defaults.ts';
 import { addCost, actorOf, askAll, createdNote, preflight, record, recordFree, splitReuse, type PlannedCall } from './pay.ts';
 import { contractLimits, loadRequest, stopText } from './request.ts';
-import { commonNotes, COST_ESTIMATED_NOTE, drillNext, dryRunText, outcomeNext, regressionNext, respondText, reusedIds, sweepNext, mdlRecorded } from './respond.ts';
-import { itemRecords, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep } from './sweep.ts';
+import { commonNotes, COST_ESTIMATED_NOTE, drillNext, dryRunText, outcomeNext, regressionNext, respondText, cutNext, reusedIds, sweepNext, mdlRecorded } from './respond.ts';
+import { gradeSweep, itemRecords, nothingToAsk, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep } from './sweep.ts';
 import type { VerbContext, VerbResult } from './types.ts';
 
 /** Every unreused question goes in one call; the reused ones are answered (and credited) for free. null when nothing to ask. */
@@ -66,11 +67,12 @@ export interface ReplayGrade {
  *  and `answers` (keyed `before:<n>`/`after:<n>`/`goal` by `contract/translate.ts`'s `subjectQuestions`) — no new
  *  ledger write, and reusable read-side by anything (e.g. `report.ts`) that needs the run's own regression call
  *  instead of a stale comparison against another run. */
-export function gradeReplay(categories: readonly Category[], answers: Record<string, Answer>): ReplayGrade {
-  const beforeGrade = gradeSubject(categories, answers, 'before:');
-  const afterCatsGrade = gradeSubject(categories, answers, 'after:');
+export function gradeReplay(categories: readonly Category[], answers: Record<string, Answer>, cut = { before: false, after: false }): ReplayGrade {
+  const beforeGrade = gradeSubject(categories, answers, 'before:', cut.before);
+  const afterCatsGrade = gradeSubject(categories, answers, 'after:', cut.after);
+  const anyCut = cut.before || cut.after;
   const g = answers['goal'] as { kind: 'yesno'; p: number };
-  const goal = { gate: goalGate(g.p), p: g.p };
+  const goal = { gate: cutGate(goalGate(g.p), anyCut), p: g.p };
 
   const beforeMarks = new Map<number, Mark>();
   for (const c of beforeGrade.categories) for (const [n, mk] of c.marks) beforeMarks.set(n, mk);
@@ -80,8 +82,8 @@ export function gradeReplay(categories: readonly Category[], answers: Record<str
   const categoryGrades: ReplayCategoryGrade[] = categories.map((c, i) => {
     const beforeCat = beforeGrade.categories[i]!;
     const afterCat = afterCatsGrade.categories[i]!;
-    const fixed = [...beforeCat.marks].filter(([n, mk]) => mk !== 'pass' && afterCat.marks.get(n) === 'pass').map(([n]) => n);
-    const still = [...beforeCat.marks].filter(([n, mk]) => mk !== 'pass' && afterCat.marks.get(n) !== 'pass').map(([n]) => n);
+    const fixed = [...beforeCat.marks].filter(([n, mk]) => mk !== 'pass' && !cut.after && afterCat.marks.get(n) === 'pass').map(([n]) => n);
+    const still = [...beforeCat.marks].filter(([n, mk]) => mk !== 'pass' && (cut.after || afterCat.marks.get(n) !== 'pass')).map(([n]) => n);
     return { name: c.name, before: beforeCat.gate, after: afterCat.gate, fixed, still };
   });
 
@@ -91,7 +93,7 @@ export function gradeReplay(categories: readonly Category[], answers: Record<str
     .filter((n) => beforeMarks.get(n) === 'pass' && afterMarks.get(n) !== 'pass')
     .sort((a, b) => a - b);
 
-  const gate = regressed.length > 0 ? 'fail' : combine([goal.gate, ...afterCatsGrade.categories.map((c) => c.gate)]);
+  const gate = regressed.length > 0 ? 'fail' : combine([goal.gate, ...afterCatsGrade.categories.map((c) => c.gate)]); // a cut goal keeps this from passing
 
   return { categories: categoryGrades, goal, regressed, gate };
 }
@@ -128,7 +130,7 @@ export async function runReplay(text: string, ctx: VerbContext): Promise<VerbRes
   // Two ranges on one file (parent.where can hold both) must read and charge it once, not once per range.
   const paths = [...new Set(parent.where.map((w) => w.split(':')[0]!))];
 
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
 
   // Evidence (both refs) is read before the dry-run branch, same as class/scan/drill/loop, so a dry run still
   // catches a missing ref instead of skipping the check.
@@ -182,9 +184,11 @@ export async function runReplay(text: string, ctx: VerbContext): Promise<VerbRes
   const keys: Record<string, string> = {};
   for (const [q, k] of [...beforeKeyed, ...afterKeyed]) keys[q.id] = k;
 
-  const replayGrade = gradeReplay(categories, answers);
+  const cut = { before: before.cut, after: after.cut };
+  const anyCut = cut.before || cut.after;
+  const replayGrade = gradeReplay(categories, answers, cut);
   const { goal, regressed, gate } = replayGrade;
-  const afterCatsGrade = gradeSubject(categories, answers, 'after:');
+  const afterCatsGrade = gradeSubject(categories, answers, 'after:', cut.after);
 
   // B3: each category line names how many of its own probes fixed (question numbers that missed/were mid
   // before and clear now) out of the count of questions that were NOT passing before (fixed.length +
@@ -256,7 +260,7 @@ export async function runReplay(text: string, ctx: VerbContext): Promise<VerbRes
       // regressed takes priority: name it, per C-065 (revert or drill into it). [C-091]
       regressed.length
         ? regressionNext(id, regressed, categories)
-        : outcomeNext(id, gate, afterCatsGrade.categories, categories, `mm3 outcome ${request.mak.parent} held --by <you>`),
+        : cutNext(anyCut, gate, outcomeNext(id, gate, afterCatsGrade.categories, categories, `mm3 outcome ${request.mak.parent} held --by <you>`)),
       commonNotes(
         [...loaded.notes, ...evidenceNotes, ...reusedAges, ...(pre.value.created ? [createdNote(pre.value.state)] : []), ...(costEstimated ? [COST_ESTIMATED_NOTE] : [])],
         `2 states · ${budget}`,
@@ -338,7 +342,7 @@ function itemMarks(ig: ItemGrade | undefined): Map<number, Mark> | undefined {
   return marks;
 }
 
-function sweepReplayItemGrade(beforeIg: ItemGrade | undefined, afterIg: ItemGrade | undefined): SweepReplayItemGrade | undefined {
+function sweepReplayItemGrade(beforeIg: ItemGrade | undefined, afterIg: ItemGrade | undefined, afterCut: boolean): SweepReplayItemGrade | undefined {
   const beforeMarks = itemMarks(beforeIg);
   const afterMarks = itemMarks(afterIg);
   if (!beforeMarks && !afterMarks) return undefined;
@@ -349,8 +353,8 @@ function sweepReplayItemGrade(beforeIg: ItemGrade | undefined, afterIg: ItemGrad
   for (const n of [...nums].sort((a, b) => a - b)) {
     const b = beforeMarks?.get(n);
     const a = afterMarks?.get(n);
-    if (b !== undefined && b !== 'pass' && a === 'pass') fixed.push(n);
-    else if (b !== undefined && b !== 'pass' && a !== undefined && a !== 'pass') still.push(n);
+    if (b !== undefined && b !== 'pass' && a === 'pass' && !afterCut) fixed.push(n); // part of a cut item was never read
+    else if (b !== undefined && b !== 'pass' && a !== undefined) still.push(n);
     if (b === 'pass' && a !== undefined && a !== 'pass') regressed.push(n);
   }
   return { before: beforeMarks ? beforeIg!.ownGate : 'unsure', after: afterMarks ? afterIg!.ownGate : 'unsure', fixed, still, regressed };
@@ -364,10 +368,11 @@ export function gradeSweepReplay(
   itemIds: readonly string[],
   beforeGrades: ReadonlyMap<string, ItemGrade>,
   afterGrades: ReadonlyMap<string, ItemGrade>,
+  afterCut: ReadonlySet<string> = new Set(),
 ): Map<string, SweepReplayItemGrade> {
   const out = new Map<string, SweepReplayItemGrade>();
   for (const id of itemIds) {
-    const g = sweepReplayItemGrade(beforeGrades.get(id), afterGrades.get(id));
+    const g = sweepReplayItemGrade(beforeGrades.get(id), afterGrades.get(id), afterCut.has(id));
     if (g) out.set(id, g);
   }
   return out;
@@ -462,7 +467,7 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
 
   const sweepRequest: Request = { mak: { goal: request.mak.goal, where: [], categories: [], layers, over }, mdl: request.mdl };
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const beforeNotes: string[] = [];
   const afterNotes: string[] = [];
   const limits = { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence };
@@ -470,6 +475,16 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
   const afterOpts = needsCode ? { resolve: sweepResolverAt(ctx.paths.root, compare.after, afterNotes, itemPaths, cfg.evidence.maxFiles) } : {};
   const beforePlan = planSweep(sweepRequest, who, ctx.paths, ctx.dryRun ?? false, beforeOpts, limits);
   const afterPlan = planSweep(sweepRequest, who, ctx.paths, ctx.dryRun ?? false, afterOpts, limits);
+
+  const nothing = nothingToAsk(sweepRequest, afterPlan, afterNotes);
+  if (nothing) {
+    const why = afterNotes.length ? ` (${clip([...new Set(afterNotes)].join('; '), 120)})` : '';
+    return { exit: 2, text: stopText([`✖ mak.compare.after: nothing to judge at "${clip(compare.after, 40)}"${why} → pick a state that has the code, or run scan again`], 'replay') };
+  }
+  // Judged before and not there after: unchecked, not fixed.
+  const askedLayers = new Set(layers.filter((l) => l.categories.length).map((l) => l.name));
+  const afterIds = new Set(afterPlan.items.map((it) => it.id));
+  const gone = beforePlan.items.filter((it) => askedLayers.has(it.layer) && !afterIds.has(it.id)).map((it) => it.id);
 
   if (ctx.dryRun) {
     const reusedOf = (plan: typeof beforePlan): number => plan.items.length - plan.planned.reduce((n, p) => n + p.itemIds.length + p.skipped.length, 0);
@@ -484,7 +499,7 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
           route: identity.route,
           baseURL: identity.baseURL,
         },
-        [...beforePlan.splitNotes, ...afterPlan.splitNotes],
+        [...new Set([...beforePlan.splitNotes, ...afterPlan.splitNotes])],
       ),
     };
   }
@@ -504,8 +519,9 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
   const askedQuestions = beforePlan.askedQuestions + afterPlan.askedQuestions;
 
   const categoriesOf = (layer: string): readonly Category[] => layers.find((l) => l.name === layer)?.categories ?? [];
-  const beforeGrades = gradeItems(beforePlan.items, categoriesOf, beforeSwept.value.statusOf, beforeSwept.value.answers);
-  const afterGrades = gradeItems(afterPlan.items, categoriesOf, afterSwept.value.statusOf, afterSwept.value.answers);
+  const { grades: beforeGrades } = gradeSweep(beforePlan, categoriesOf, beforeSwept.value.statusOf, beforeSwept.value.answers);
+  const { grades: afterGrades } = gradeSweep(afterPlan, categoriesOf, afterSwept.value.statusOf, afterSwept.value.answers);
+  const anyCut = beforePlan.cutItems.size + afterPlan.cutItems.size > 0;
 
   const itemIds: string[] = [];
   const seenIds = new Set<string>();
@@ -515,7 +531,7 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
     itemIds.push(it.id);
   }
 
-  const itemGrades = gradeSweepReplay(itemIds, beforeGrades, afterGrades);
+  const itemGrades = gradeSweepReplay(itemIds, beforeGrades, afterGrades, afterPlan.cutItems);
   const regressedFlat: string[] = [];
   for (const [id, g] of itemGrades) for (const n of g.regressed) regressedFlat.push(`${id}#${n}`);
 
@@ -541,8 +557,9 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
   );
 
   const afterGoalAnswer = afterSwept.value.answers['goal'] as { kind: 'yesno'; p: number };
-  const afterGoalGate = goalGate(afterGoalAnswer.p);
-  const gate: Gate = regressedFlat.length > 0 ? 'fail' : sweepGate(afterGoalGate, afterGrades);
+  const afterGoalGate = cutGate(goalGate(afterGoalAnswer.p), anyCut);
+  const graded: Gate = regressedFlat.length > 0 ? 'fail' : sweepGate(afterGoalGate, afterGrades);
+  const gate: Gate = gone.length && graded === 'pass' ? 'unsure' : graded;
   const afterGraded = [...afterGrades.values()].filter((g) => g.status === 'asked' || g.status === 'reused');
   const passing = afterGraded.filter((g) => g.ownGate === 'pass').length;
 
@@ -585,14 +602,14 @@ async function runSweepReplay(ctx: VerbContext, request: Request, loaded: { note
       mdlRecorded(request.mdl, ['parent']),
       regressedFlat.length
         ? drillNext(id, regressedFlat[0]!.split('#')[0]!)
-        : sweepNext(id, gate, worstFirst(afterGrades.values()), afterGraded, `mm3 outcome ${request.mak.parent} held --by <you>`),
+        : gone.length && !worstFirst(afterGrades.values()).length
+          ? `${gone.length === 1 ? '1 item is' : `${gone.length} items are`} gone at after and not checked · find where the code went, then run scan again`
+          : cutNext(anyCut, gate, sweepNext(id, gate, worstFirst(afterGrades.values()), afterGraded, `mm3 outcome ${request.mak.parent} held --by <you>`, [...afterGrades.values()].filter((g) => g.status === 'skipped').length)),
       commonNotes(
         [
           ...loaded.notes,
-          ...beforeNotes,
-          ...afterNotes,
-          ...beforePlan.splitNotes,
-          ...afterPlan.splitNotes,
+          ...(gone.length ? [`${gone.length} item${gone.length === 1 ? '' : 's'} not found at after, so not judged: ${clip(gone.join(', '), 200)}`] : []),
+          ...new Set([...beforeNotes, ...afterNotes, ...beforePlan.splitNotes, ...afterPlan.splitNotes]), // both refs often say the same
           ...reusedAges,
           ...(pre.value.created ? [createdNote(pre.value.state)] : []),
           ...(costEstimated ? [COST_ESTIMATED_NOTE] : []),

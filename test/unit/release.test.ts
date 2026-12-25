@@ -24,6 +24,7 @@ interface World {
   releases?: Array<{ tagName: string; isLatest?: boolean }>;
   tagTarget?: string;
   ci?: unknown[];
+  ciTotal?: number;
   openPrs?: Array<{ number: number; title?: string; isDraft?: boolean; statusCheckRollup?: unknown[] }>;
   log?: string;
 }
@@ -40,7 +41,13 @@ function fakeIo(w: World = {}): Io {
         if (w.tagTarget === '') throw new Error('not found');
         return `${w.tagTarget ?? HEAD}\n`;
       }
-      if (a[0] === 'api') return JSON.stringify(w.ci ?? [{ name: 'test', status: 'completed', conclusion: 'success' }]);
+      if (a[0] === 'api') { // as GitHub answers: a page at a time, 30 check runs unless per_page asks for more (at most 100)
+        const q = new URLSearchParams(a[1]!.split('?')[1] ?? '');
+        const all = w.ci ?? [{ name: 'test', status: 'completed', conclusion: 'success' }];
+        const size = Math.min(Number(q.get('per_page') ?? 30), 100);
+        const runs = all.slice((Number(q.get('page') ?? 1) - 1) * size).slice(0, size);
+        return JSON.stringify(a[a.indexOf('--jq') + 1]!.startsWith('[') ? runs : { total_count: w.ciTotal ?? all.length, check_runs: runs });
+      }
       return '';
     },
     git: (a) => {
@@ -227,6 +234,14 @@ describe('"RELEASED" is only said when the branch, npm and CI show it [C-277]', 
     expect(bad({ built: 'deadbeef00000000000000000000000000000000' })).toEqual(["npm built it from nightly's head"]);
     expect(bad({ ci: [{ name: 'test', status: 'completed', conclusion: 'failure' }] })).toEqual(['CI is green on that head']);
     expect(bad({ files: { ...FILES, 'package.json': JSON.stringify({ version: '0.1.4' }) } })).toEqual(["nightly's package.json says the same"]);
+  });
+  it('[C-277] CI is read to the last check run: a red one past the first page is named, and a short read is refused', () => {
+    const ok = { name: 'quick', status: 'completed', conclusion: 'success' };
+    const red = { name: 'test', status: 'completed', conclusion: 'failure' };
+    const ci = (w: World) => verify(M, fakeIo(w)).find((c) => c.id === 'CI is green on that head')!;
+    expect(ci({ ci: [...Array(130).fill(ok), red] }).ok).toBe(false);
+    expect(ci({ ci: Array(130).fill(ok) })).toMatchObject({ ok: true, detail: '130 checks passed or skipped' });
+    expect(ci({ ci: [ok], ciTotal: 100 })).toMatchObject({ ok: false, detail: 'read 1 of 100 check runs' });
   });
   it("[C-277] the changelog heading main rewrites does not make a clean copy look different, and the release notes are that version's section", () => {
     const nightlyLog = "# What's new\n\n## Unreleased: 0.1.3, on the nightly build\n\n- a line\n\n## v0.1.2\n\n- old\n";

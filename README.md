@@ -173,10 +173,12 @@ For humans, `mm3 help` is the same contract in plain words, and `mm3 template <v
 <details>
 <summary>Run it by hand</summary>
 
-Every line below runs in order in a fresh project:
+Every line below runs in order in a fresh project. The first two write a small handler to check, unless you already have that file:
 
 ```bash
 # mm3-quickstart
+mkdir -p src/handlers
+[ -f src/handlers/user.ts ] || echo 'export function findUser(req, res) { db.query(`SELECT * FROM users WHERE id = ${req.query.id}`, (err, rows) => res.json(rows[0])); }' > src/handlers/user.ts
 mm3 template class > review.yaml
 mm3 class review.yaml
 mm3 view src
