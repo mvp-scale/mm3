@@ -12,6 +12,7 @@ import {
   type JevConfig,
 } from '../../src/classifier/typesafe/client.ts';
 import { loadCassette, replay } from './cassette.ts';
+import { PINNED_MODEL } from '../../src/classifier/typesafe/models.ts';
 
 const config = (over: Partial<JevConfig> = {}): JevConfig => ({
   route: 'direct',
@@ -183,7 +184,7 @@ describe('bounded retry on 429/529 (P8)', () => {
 
 describe('resolveJevConfig', () => {
   it('with no key: direct route, pinned default model, no key', () => {
-    expect(resolveJevConfig({})).toMatchObject({ route: 'direct', apiKey: undefined, model: 'jev-1.13.0' });
+    expect(resolveJevConfig({})).toMatchObject({ route: 'direct', apiKey: undefined, model: PINNED_MODEL });
   });
 
   it('TYPESAFE_API_KEY selects direct; AI_GATEWAY_API_KEY alone selects the gateway', () => {

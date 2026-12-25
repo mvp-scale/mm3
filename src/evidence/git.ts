@@ -5,13 +5,24 @@
  * option. git is always spawned as an argv array, never through a shell.
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { redact } from '../ledger/redact.ts';
 import { EVIDENCE_LIMITS, type EvidenceCaps } from './code.ts';
 import { isOutside } from './paths.ts';
 
-export type GitResult = { ok: true; files: Record<string, string>; notes: string[] } | { ok: false; errors: string[] };
+/** git itself failed where an empty answer would read as "nothing to judge": a stop, naming what to check. */
+export class GitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GitError';
+  }
+}
+
+// Node's default is 1 MB, past which spawnSync fails: a big repo's file list, or one big file.
+const MAX_GIT_OUTPUT = 256 * 1024 * 1024;
+
+export type GitResult = { ok: true; files: Record<string, string>; notes: string[]; cut: boolean } | { ok: false; errors: string[] };
 
 type Spawn = typeof spawnSync;
 
@@ -55,11 +66,24 @@ function inCallersSpelling(dir: string, top: string): string {
   }
 }
 
+/** Whether the folder holding `rel` is, once symlinks are followed, outside the project. Such a path must never
+ *  choose which repo git runs in. */
+function leavesProject(root: string, rel: string): boolean {
+  if (!existsSync(root)) return false;
+  let dir = path.dirname(path.resolve(root, rel.split(':')[0]!));
+  while (!existsSync(dir) && dir !== path.dirname(dir)) dir = path.dirname(dir);
+  try {
+    return isOutside(path.relative(realpathSync(root), realpathSync(dir)));
+  } catch {
+    return true;
+  }
+}
+
 /** The directory to resolve a run's own containing repo from: the first `where` entry (stripped of any
  *  `:line-range` suffix), resolved against `root` the same way readGitEvidence resolves a compared path — or
  *  `root` itself when there's no `where` entry at all (a sweep verb like loop, which records no file paths). */
 function firstWhereDir(root: string, wherePaths: readonly string[]): string {
-  const first = wherePaths[0];
+  const first = wherePaths.find((p) => !leavesProject(root, p));
   if (!first) return root;
   return path.dirname(path.resolve(root, first.split(':')[0]!));
 }
@@ -104,15 +128,16 @@ export function repoRootFor(root: string, wherePaths: readonly string[], deps?: 
 /** Every file `git` knows about at `ref`, repo-relative (`git ls-tree -r --name-only`) — the ref-aware mirror of
  *  evidence/glob.ts's own directory walk, for units.ts's createCodeResolverAt (a sweep-parent replay reads two
  *  git states instead of the working tree). A ref that looks like a git option must never reach git
- *  (same `isGitOption` guard every other git-reading function here uses); a ref git can't resolve, a `repoRoot`
- *  that isn't a repo, or no git at all, is an empty list — the caller notes it, never a stop (createCodeResolver's
- *  own unreadable-file handling follows the same "a note, not a stop" discipline). */
+ *  (same `isGitOption` guard every other git-reading function here uses). `-z`: names come back as they are, not
+ *  quoted. A git call that fails (an unlistable ref, no repo, no git) throws GitError, never an empty list. */
 export function listFilesAtRef(repoRoot: string, ref: string, deps?: { spawn?: Spawn }): string[] {
   if (isGitOption(ref)) return [];
   const spawn = deps?.spawn ?? spawnSync;
-  const result = spawn('git', ['ls-tree', '-r', '--name-only', ref], { cwd: repoRoot, encoding: 'utf8' });
-  if (result.status !== 0 || typeof result.stdout !== 'string') return [];
-  return result.stdout.split('\n').filter(Boolean);
+  const result = spawn('git', ['ls-tree', '-r', '-z', '--name-only', ref], { cwd: repoRoot, encoding: 'utf8', maxBuffer: MAX_GIT_OUTPUT });
+  if (result.status !== 0 || typeof result.stdout !== 'string') {
+    throw new GitError(`✖ mak.compare: git could not list the files at "${ref}" → use a branch, tag or commit of this repo`);
+  }
+  return result.stdout.split('\0').filter(Boolean);
 }
 
 /** One file's content at `ref` in the repo rooted at `repoRoot` (`git show ref:path`), or undefined when the ref
@@ -121,7 +146,7 @@ export function listFilesAtRef(repoRoot: string, ref: string, deps?: { spawn?: S
 export function readFileAtRef(repoRoot: string, ref: string, relPath: string, deps?: { spawn?: Spawn }): string | undefined {
   if (isGitOption(ref)) return undefined;
   const spawn = deps?.spawn ?? spawnSync;
-  const result = spawn('git', ['show', `${ref}:${relPath}`], { cwd: repoRoot, encoding: 'utf8' });
+  const result = spawn('git', ['show', `${ref}:${relPath}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: MAX_GIT_OUTPUT });
   const stderr = typeof result.stderr === 'string' ? result.stderr : '';
   if (result.status !== 0 || FATAL.test(stderr)) return undefined;
   return typeof result.stdout === 'string' ? result.stdout : undefined;
@@ -162,6 +187,7 @@ export function readGitEvidence(root: string, ref: string, field: 'before' | 'af
   const files: Record<string, string> = {};
   let total = 0;
   let read = false;
+  const blank = (rawPath: string): string => `✖ mak.compare.${field}: "${rawPath}" is blank → compare a ref where it holds code`;
 
   for (const rawPath of paths) {
     const full = path.resolve(root, rawPath);
@@ -194,6 +220,10 @@ export function readGitEvidence(root: string, ref: string, field: 'before' | 'af
       } finally {
         if (fd !== undefined) closeSync(fd);
       }
+      if (!text.trim()) {
+        errors.push(blank(rawPath));
+        continue;
+      }
       read = true;
       const kept = keep(shown, text, total, notes, caps);
       if (kept) {
@@ -203,19 +233,33 @@ export function readGitEvidence(root: string, ref: string, field: 'before' | 'af
       continue;
     }
 
+    // The same symlink rule as the worktree branch: a linked folder would otherwise send git into another repo. The
+    // file may no longer be on disk, so the nearest part of its path that is gets resolved.
+    let onDisk = full;
+    while (!existsSync(onDisk) && path.dirname(onDisk) !== onDisk) onDisk = path.dirname(onDisk);
+    if (existsSync(root) && isOutside(path.relative(realpathSync(root), realpathSync(onDisk)))) {
+      errors.push(outside);
+      continue;
+    }
+
     // Run git in the repo that actually contains this file (its own nearest toplevel), not always the
     // MM3 root — a nested repo is otherwise invisible ("fatal: not a git repository"). Falls back to
     // root when the file isn't inside any repo at all, same as always (an ordinary "ref not found" follows).
     const gitRoot = gitRootOf(path.dirname(full), spawn) ?? root;
     const gitRel = path.relative(gitRoot, full).split(path.sep).join('/');
-    const result = spawn('git', ['show', `${ref}:${gitRel}`], { cwd: gitRoot, encoding: 'utf8' });
+    const result = spawn('git', ['show', `${ref}:${gitRel}`], { cwd: gitRoot, encoding: 'utf8', maxBuffer: MAX_GIT_OUTPUT });
     const stderr = typeof result.stderr === 'string' ? result.stderr : '';
     if (result.status !== 0 || FATAL.test(stderr)) {
       errors.push(`✖ mak.compare.${field}: "${ref}" not found by git (or the path doesn't exist there) → check the ref and the path`);
       continue;
     }
+    const content = typeof result.stdout === 'string' ? result.stdout : '';
+    if (!content.trim()) {
+      errors.push(blank(rawPath));
+      continue;
+    }
     read = true;
-    const kept = keep(shown, typeof result.stdout === 'string' ? result.stdout : '', total, notes, caps);
+    const kept = keep(shown, content, total, notes, caps);
     if (kept) {
       files[shown] = kept.body;
       total = kept.total;
@@ -223,6 +267,7 @@ export function readGitEvidence(root: string, ref: string, field: 'before' | 'af
   }
 
   if (errors.length) return { ok: false, errors };
+  const cut = notes.length > 0; // only keep()'s caps have noted anything so far
   if (read) notes.push(WHOLE_FILE_NOTE);
-  return { ok: true, files, notes };
+  return { ok: true, files, notes, cut };
 }

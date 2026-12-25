@@ -50,7 +50,7 @@ const hasNodeSqlite = (() => {
  *  are already used, matching the runs table's `id PK` schema — a colliding id would (correctly) INSERT OR
  *  REPLACE the same row rather than add a new one, exactly like a real duplicate-id ledger would. */
 function remapIds(records: readonly unknown[], idOffset: number): unknown[] {
-  const shift = (id: string): string => formatRunId(Number(id.slice(3)) + idOffset);
+  const shift = (id: string): string => formatRunId(Number(id.slice(id.indexOf('-') + 1)) + idOffset);
   return records.map((r) => {
     const rec = r as Record<string, unknown>;
     if (rec.kind === 'run') return { ...rec, id: shift(rec.id as string) };

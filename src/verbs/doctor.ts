@@ -37,6 +37,7 @@ import { VERBS, type Verb } from '../contract/types.ts';
 import { configStatus, statusLine } from '../config/receipt.ts';
 import { nearMissNotes } from '../config/config.ts';
 import { validateConfig } from '../config/validate.ts';
+import { classifierFileConfig, resolveConfig } from '../config/load.ts';
 import { sqliteAvailable } from '../ledger/index.ts';
 import { relativeToCwd, type Mm3Paths } from '../ledger/paths.ts';
 import { envFilePath, looseFileModeWarning, readEnvFile } from '../setup/env-file.ts';
@@ -166,14 +167,22 @@ function cliLine(env: Record<string, string | undefined>, platform: NodeJS.Platf
   return `${shown} · installed ${flag} (${detail})${mismatch}`;
 }
 
+/** "This project" for a plugin install: the project root, and the folder we run in when it is inside that root. */
+function projectDirs(paths: Mm3Paths | undefined): string[] {
+  const cwd = process.cwd();
+  if (!paths) return [cwd];
+  const sub = path.relative(paths.root, cwd);
+  return sub.startsWith('..') || path.isAbsolute(sub) ? [paths.root] : [paths.root, cwd];
+}
+
 /** The `plugin:` value. `deps.runner` omitted (every caller but cli.ts) never actually spawns `claude` — it
  *  reads the same as "not installed", which is also the honest answer when `claude` isn't on PATH at all.
  *  When the ONLY scope found is `user`, add a one-line nudge toward `project` scope: using MM3 is scoped
  *  per project (see `stepPlugin` in setup/init.ts, which already defaults there), but `/plugin install` inside
  *  Claude Code's own UI defaults to `user` scope, so a manual install can land here without ever seeing that
  *  default questioned. [C-177] */
-function pluginLine(deps: { runner?: Runner }): string {
-  const status = deps.runner ? pluginStatus(deps.runner) : { installed: false, scopes: [] };
+function pluginLine(here: readonly string[], deps: { runner?: Runner }): string {
+  const status = deps.runner ? pluginStatus(deps.runner, here) : { installed: false, scopes: [] };
   if (!status.installed) return 'not installed → "mm3 init --claude"';
   const scopes = status.scopes as string[];
   const scope = scopes[0] ?? 'user';
@@ -182,14 +191,10 @@ function pluginLine(deps: { runner?: Runner }): string {
 }
 
 /** Using is per project: the `project:` value names the root, then whether the plugin is
- *  enabled for THIS project specifically. `project` scope is already project-specific — checked from wherever
- *  this process runs, which is how Claude Code's own project scope is itself resolved. `user` scope counts too:
- *  a user-scope install applies to every project, this one included. `local` scope also ties to one project,
- *  but `claude plugin list --json`'s real shape carries no per-entry project path this task could verify (see
- *  setup/plugin.ts's own header comment on that) — rather than guess at an unconfirmed field, `local` is
- *  treated the same permissive way as `project`: a documented best-effort, not a real path match. */
-function projectLine(root: string, deps: { runner?: Runner }): string {
-  const status = deps.runner ? pluginStatus(deps.runner) : { installed: false, scopes: [] };
+ *  enabled for THIS project specifically. `user` scope applies to every project, this one included; a `project` or
+ *  `local` scope install counts only when its `projectPath` is one of `here` (see setup/plugin.ts). */
+function projectLine(root: string, here: readonly string[], deps: { runner?: Runner }): string {
+  const status = deps.runner ? pluginStatus(deps.runner, here) : { installed: false, scopes: [] };
   const scopes = status.scopes as string[];
   const enabled = scopes.includes('project') || scopes.includes('user') || scopes.includes('local');
   return `${root} · plugin enabled here: ${enabled ? 'yes' : 'no'}`;
@@ -294,14 +299,14 @@ export function runDoctor(
 ): VerbResult {
   let config: JevConfig;
   try {
-    config = resolveJevConfig(env, { resolveStored: deps.resolveStored });
+    config = resolveJevConfig(env, { resolveStored: deps.resolveStored, fileConfig: classifierFileConfig(resolveConfig(paths, env).config) });
   } catch (e) {
     if (e instanceof JevConfigError) return { exit: 2, text: `${e.message}\n` };
     throw e;
   }
 
   const who = identityFor(env, config);
-  const project = paths ? projectLine(relativeToCwd(process.cwd(), paths.root) || '.', deps) : 'none';
+  const project = paths ? projectLine(relativeToCwd(process.cwd(), paths.root) || '.', projectDirs(paths), deps) : 'none';
   const { value: key, note: keyNote } = keyLine(env, config, deps);
   const notes = [
     'free: no call, no spend',
@@ -325,7 +330,7 @@ export function runDoctor(
         ['node', doctorNodeValue(nodeVersion)],
         ['index', nodeVersionOk(nodeVersion) ? (sqliteAvailable() ? 'node:sqlite' : 'unavailable (unexpected on Node 22.13+)') : DOCTOR_INDEX_TOO_OLD],
         ['cli', cliLine(env, deps.platform ?? process.platform, deps.version)],
-        ['plugin', pluginLine(deps)],
+        ['plugin', pluginLine(projectDirs(paths), deps)],
         ...(deps.pluginInstall && deps.version ? [['versions', versionsLine(deps.version, deps.pluginInstall)] as [string, Value]] : []),
         ...(paths ? [['agents', agentsDoctorValue(paths.root)] as [string, Value]] : []),
         ['config', configField(paths)],

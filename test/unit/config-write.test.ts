@@ -9,6 +9,7 @@ import { resolveConfig } from '../../src/config/load.ts';
 import { validateConfig } from '../../src/config/validate.ts';
 import { runDoctor } from '../../src/verbs/doctor.ts';
 import { tempProject } from '../helpers/project.ts';
+import { PINNED_MODEL } from '../../src/classifier/typesafe/models.ts';
 
 /** The setting lines of the starter (everything after the commented front matter), one per uncommentable line. */
 function settingLines(text: string): string[] {
@@ -56,7 +57,7 @@ describe('[C-226] starter config (mm3 config --write)', () => {
     const { paths } = tempProject();
     const display = formatConfig(resolveConfig(paths, {}), '.');
     const body = starterConfig();
-    for (const frag of ['usd: 5', 'runs: 500', 'per: total', 'inputPerMTok: 0.042', 'timeoutMs: 20000', 'retries: 2', 'backoffMs: 1000', 'maxQuestionsPerCall: 500', 'requestMaxBytes: 1048576', 'maxItems: 30', 'provider: typesafe', 'model: jev-1.13.0']) {
+    for (const frag of ['usd: 5', 'runs: 500', 'per: total', 'inputPerMTok: 0.042', 'timeoutMs: 20000', 'retries: 2', 'backoffMs: 1000', 'maxQuestionsPerCall: 500', 'requestMaxBytes: 1048576', 'maxItems: 30', 'provider: typesafe', `model: ${PINNED_MODEL}`]) {
       expect(body, frag).toContain(frag);
       expect(display, frag).toContain(frag);
     }

@@ -11,7 +11,7 @@
  * silicon requires to run at all); real signing is separate.
  * Reproducible: two builds from the same commit are byte-identical (`npm run check:binary-repro` proves it).
  * Where each target builds: Linux and Windows targets on any Linux/macOS host (postject edits ELF and PE files anywhere);
- * macOS targets only on a Mac, because the Mach-O steps need Apple's `codesign` (the standalone workflow builds them on macos-14
+ * macOS targets only on a Mac, because the Mach-O steps need Apple's `codesign` (the standalone workflow builds them on macos-15
  * and macos-15-intel). The blob is written by a Node of the pinned version that can run on the host (the Linux x64 one on a Linux x64
  * host, else the host's own); the blob holds no code cache or snapshot, so it is the same bytes whichever Node wrote it (blobSha256).
  */
@@ -61,7 +61,7 @@ export const TARGETS: Record<string, Target> = {
 
 /** Why this machine cannot build `name`, or undefined when it can. */
 export function cannotBuildHere(name: string, platform: string = process.platform): string | undefined {
-  if (TARGETS[name]?.macho && platform !== 'darwin') return `${name} needs a Mac (Apple's codesign and the Mach-O steps) → build it on a macOS runner (standalone workflow: macos-14 or macos-15-intel)`;
+  if (TARGETS[name]?.macho && platform !== 'darwin') return `${name} needs a Mac (Apple's codesign and the Mach-O steps) → build it on a macOS runner (standalone workflow: macos-15 or macos-15-intel)`;
   if (platform === 'win32') return 'the build runs on Linux or macOS → use a Linux or macOS machine';
   return undefined;
 }

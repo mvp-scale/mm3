@@ -24,7 +24,7 @@ export const CHECKSUMS_FILE = 'launcher/checksums.json';
 /** Every build the pin file must list (the keys of TARGETS in scripts/build-binary.ts; test/unit/check-launcher.test.ts keeps them equal), and the runner that builds each. */
 export const ASSET_KEYS: Record<string, string> = {
   'linux-x64': 'ubuntu-24.04', 'linux-arm64': 'ubuntu-24.04', 'win-x64': 'ubuntu-24.04', 'win-arm64': 'ubuntu-24.04',
-  'darwin-arm64': 'macos-14', 'darwin-x64': 'macos-15-intel',
+  'darwin-arm64': 'macos-15', 'darwin-x64': 'macos-15-intel',
 };
 export interface Asset { file: string; sha256: string; bytes: number }
 export interface Checksums { version: string; base: string; assets: Record<string, Asset> }

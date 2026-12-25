@@ -14,7 +14,7 @@
  * finds nothing, parsing proceeds exactly as before — an existing, already-passing single-trap request keeps
  * its exact original stop wording (no line-number suffix added), so this is additive, not a rewording.
  */
-import { parseDocument } from 'yaml';
+import { isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml';
 import { MAX_QUESTION_CHARS } from './schema-check.ts';
 import { clip } from '../util/text.ts';
 
@@ -45,6 +45,49 @@ function stripComment(line: string): string {
     else if (c === '#' && (i === 0 || /\s/u.test(line[i - 1]!))) return line.slice(0, i);
   }
   return line;
+}
+
+/** Whether YAML ended this unquoted value at a "#" it was meant to keep ("issue #12", "the # handler"). A
+ *  template's own comment is left alone: set off by two or more spaces, or starting `# required`/`# optional`
+ *  (`mm3 template` rewrites to one space when it fills values in). `column`: where the key or item starts; a
+ *  "#12" wrapped onto a deeper line is still part of the value. */
+function cutShort(src: string, node: unknown, column: number): boolean {
+  if (!isScalar(node) || node.type !== 'PLAIN' || !node.range) return false;
+  const tail = src.slice(node.range[1], node.range[1] + 400);
+  const same = /^([ \t]+)#([^\r\n]*)/u.exec(tail);
+  if (same) return !(/^[ \t]+(required|optional)\b/u.test(same[2]!) || (same[1]!.length > 1 && /^(?:[ \t]|$)/u.test(same[2]!)));
+  const below = /^[ \t]*\r?\n([ \t]*)#\S/u.exec(tail);
+  return below !== null && below[1]!.length > column;
+}
+
+const columnOf = (src: string, at: number): number => at - (src.lastIndexOf('\n', at - 1) + 1);
+
+/** The goal, and every item an agent wrote under over:, that a "#" cut short — read from the parsed nodes, so
+ *  wrapping, spacing and quoting of keys make no difference. */
+function cutStops(src: string, mak: unknown): string[] {
+  if (!isMap(mak)) return [];
+  const stops = new Set<string>();
+  const items = (layer: string, seq: unknown): void => {
+    if (!isSeq(seq)) return;
+    for (const entry of seq.items) {
+      const column = isNode(entry) && entry.range ? columnOf(src, entry.range[0]) : 0;
+      const stop = `✖ mak.over.${clip(layer, 20)}: " #" starts a comment, so an item is cut short → put it in "quotes"`;
+      if (cutShort(src, entry, column)) stops.add(stop);
+      if (!isMap(entry)) continue;
+      for (const { key, value } of entry.items) {
+        const name = String(isScalar(key) ? key.value : key);
+        if (name === 'name' && cutShort(src, value, column)) stops.add(stop);
+        items(name, value);
+        if (isMap(value)) for (const child of value.items) items(String(isScalar(child.key) ? child.key.value : child.key), child.value);
+      }
+    }
+  };
+  for (const { key, value } of mak.items) {
+    const name = isScalar(key) ? key.value : key;
+    if (name === 'goal' && isScalar(key) && key.range && cutShort(src, value, columnOf(src, key.range[0]))) stops.add('✖ mak.goal: " #" starts a comment, so the goal is cut short → put the whole value in "quotes"');
+    if (name === 'over' && isMap(value)) for (const layer of value.items) items(String(isScalar(layer.key) ? layer.key.value : layer.key), layer.value);
+  }
+  return [...stops];
 }
 
 /** Every numbered question line's own ": "/leading-"{" trap, plus every over-length line (comments stripped
@@ -116,9 +159,10 @@ export function readRequestText(text: string): ReadResult {
   const src = text.replace(/^﻿/u, '');
   if (!src.trim()) return { ok: false, stops: [`✖ request: empty → start with "mak:" ${SKELETON}`] };
   if (/^\s*mm3\s+\w+\s+L\d/u.test(src)) return { ok: false, stops: [`✖ request: this is the old text format → send YAML ${SKELETON}`] };
-  const scanned = scanLines(src);
-  if (scanned.length) return { ok: false, stops: capStops(scanned) };
+  // (parsed first: a cut value often leaves the rest unparsable, and the cut is the thing to say)
   const doc = parseDocument(src, { version: '1.2', schema: 'core', uniqueKeys: true });
+  const scanned = [...cutStops(src, doc.get('mak', true)), ...scanLines(src)];
+  if (scanned.length) return { ok: false, stops: capStops(scanned) };
   const first = doc.errors[0];
   if (first) return { ok: false, stops: [describeParseError(src.split(/\r?\n/u), first.code, first.linePos?.[0]?.line ?? 1)] };
   let value: unknown;

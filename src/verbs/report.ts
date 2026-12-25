@@ -249,11 +249,11 @@ function placesOf(rec: LedgerRecord | undefined): string {
 /** `replay` results turn into 'fixed'/'regressed' from the run's OWN before/after answers — `replay.ts`'s
  *  `gradeReplay`, shared rather than copied, is the same regression call `replay` itself already made (any
  *  regression anywhere wins over any fix). Never the parent's stored gate, which can be stale by the time this
- *  reads it. A run that changed nothing worth naming (every category held steady) yields no row at all. */
+ *  reads it. 'fixed' also needs the category recorded as pass: code that was cut is recorded unsure. A run that changed nothing worth naming (every category held steady) yields no row at all. */
 function replayStatus(rec: ContractRun): 'fixed' | 'regressed' | undefined {
   const graded = gradeReplay(rec.ask.categories, rec.answers);
   if (graded.regressed.length) return 'regressed';
-  return graded.categories.some((c) => c.before !== 'pass' && c.after === 'pass') ? 'fixed' : undefined;
+  return graded.categories.some((c) => c.before !== 'pass' && c.after === 'pass' && rec.categories[c.name] === 'pass') ? 'fixed' : undefined;
 }
 
 function reportHistory(paths: Mm3Paths): VerbResult {
@@ -346,10 +346,10 @@ function reportMdl(paths: Mm3Paths, env: Record<string, string | undefined>): Ve
 
 function reportCalls(paths: Mm3Paths, env: Record<string, string | undefined>): VerbResult {
   return withGraphView(paths, env, 'calls', () => {
-    const rows = callStats(paths, {}); // its own default window (last 30 days) and cap — not overridden here
+    const rows = callStats(paths, {}); // its own default window (last 30 days), not overridden here
     if (!rows.length) return { exit: 0, text: 'mm3 report calls · no calls in the last 30 days → "mm3 class <request>" starts one' };
     rows.sort((a, b) => b.day.localeCompare(a.day) || a.verb.localeCompare(b.verb) || a.model.localeCompare(b.model) || a.source.localeCompare(b.source));
-    const lines = rows.map((r) => `${r.day} · ${r.verb} · ${r.model} (${r.source}) · calls ${r.calls} · tokens ${r.tokens} · cost $${r.costUsd.toFixed(4)} · saved $${r.savedUsd.toFixed(4)}`);
+    const lines = rows.map((r) => `${r.day} · ${r.verb} · ${r.model} (${r.source}) · calls ${r.calls} · tokens ${r.tokens} · cost $${r.costUsd.toFixed(4)}${r.unknownCost ? ` + ${r.unknownCost} of unknown cost` : ''} · saved $${r.savedUsd.toFixed(4)}`);
     return { exit: 0, text: [heading('calls', rows.length, 'row'), ...withCap(lines, rows.length)].join('\n') };
   });
 }
@@ -478,7 +478,7 @@ function suggestionText(s: FieldSuggestion | undefined): string {
 function reportFields(paths: Mm3Paths, env: Record<string, string | undefined>, accept: string | undefined, resolved?: ResolvedConfig): VerbResult {
   ensureHotIndexFresh(paths); // fields reads the hot tier's own `runs.mdl` column directly; see ensureHotIndexFresh's own comment
   const { config } = configOf({ paths, env, config: resolved });
-  const knownKeys = [...MDL_KEYS, ...Object.keys(config.mdl)];
+  const knownKeys = [...MDL_KEYS, ...Object.keys(config.mdl), ...Object.values(config.mdl).flatMap((o) => (o.as !== undefined ? [o.as] : []))];
   const fields = undeclaredFieldSamples(paths, { knownKeys });
 
   if (accept !== undefined) {

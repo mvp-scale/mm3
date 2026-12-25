@@ -16,7 +16,7 @@ import { formatRunId, ulid } from './ids.ts';
 // A deliberate two-way import with index.ts: log.ts calls withIndex/readRecordAt (only inside function bodies,
 // never at module load time), and index.ts calls back into isRecord/LedgerError/shownLog the same way. Safe in
 // ESM as long as neither side touches the other's exports before both modules finish loading, which holds here.
-import { catchUpAfterAppend, normalizeRecordMdl, readRecordAt, withIndex } from './index.ts';
+import { catchUpAfterAppend, normalizeRecordMdl, readRecordAt, withIndex, runNumber } from './index.ts';
 import { folderInPlaceOfFile, isAbsent, onStore, withLock } from './lock.ts';
 import { ensureDir, type Mm3Paths } from './paths.ts';
 import { redact, redactDeep, redactSecrets } from './redact.ts';
@@ -363,20 +363,20 @@ export function readLedger(paths: Mm3Paths, opts: { partialTail?: boolean } = {}
  */
 const folderInPlaceOfLog = folderInPlaceOfFile; // a folder where log.jsonl should be: see lock.ts
 
-function checkTail(paths: Mm3Paths, upto: number, lineCount: number): void {
+/** The bytes after `upto`: a last line with no newline yet, or '' (the usual case). */
+function readTail(logPath: string, upto: number): string {
   let fd: number;
   try {
-    fd = openSync(paths.log, 'r'); // open once, then size that same file: no check-then-use gap
+    fd = openSync(logPath, 'r'); // open once, then size that same file: no check-then-use gap
   } catch (e) {
-    if (isAbsent(e)) return;
+    if (isAbsent(e)) return '';
     throw e;
   }
-  let raw: string;
   try {
     const st = fstatSync(fd);
     if (!st.isFile()) throw folderInPlaceOfLog();
     const size = st.size;
-    if (size <= upto) return;
+    if (size <= upto) return '';
     const buf = Buffer.alloc(size - upto);
     let got = 0;
     while (got < buf.length) {
@@ -384,10 +384,14 @@ function checkTail(paths: Mm3Paths, upto: number, lineCount: number): void {
       if (n <= 0) break;
       got += n;
     }
-    raw = buf.subarray(0, got).toString('utf8'); // upto is always \n-aligned, so this can never split a UTF-8 char
+    return buf.subarray(0, got).toString('utf8'); // upto is always \n-aligned, so this can never split a UTF-8 char
   } finally {
     closeSync(fd);
   }
+}
+
+function checkTail(paths: Mm3Paths, upto: number, lineCount: number): void {
+  const raw = readTail(paths.log, upto);
   if (!raw.trim()) return;
   const shown = shownLog(paths);
   const lineNo = lineCount + 1;
@@ -464,9 +468,21 @@ function appendLine(paths: Mm3Paths, record: LedgerRecord): void {
   });
 }
 
-/** The next SW number, from the id index (ledger/index.ts) instead of a linear scan. The caller holds the lock. */
+/** The next MM3 number: the highest one in the log plus one, from the id index (ledger/index.ts) instead of a linear
+ *  scan. A last line with no newline is not indexed yet, so it is read here. The caller holds the lock. */
 export function nextRunNumber(paths: Mm3Paths): number {
-  return withIndex(paths, (h) => h.runCount()) + 1;
+  return withIndex(paths, (h) => Math.max(h.runCount(), tailRunNumber(paths.log, h.upto()))) + 1;
+}
+
+function tailRunNumber(logPath: string, upto: number): number {
+  const raw = readTail(logPath, upto);
+  if (!raw.trim()) return 0;
+  try {
+    const value = JSON.parse(raw) as { kind?: unknown; id?: unknown } | null;
+    return value?.kind === 'run' ? runNumber(value.id) : 0;
+  } catch {
+    return 0; // a damaged tail is checkTail's to report
+  }
 }
 
 /** The record at byte offset `at` if it really is `id`'s run; undefined otherwise (unparseable, or some other

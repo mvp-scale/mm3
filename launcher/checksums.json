@@ -1,12 +1,12 @@
 {
-  "version": "0.1.5",
-  "base": "https://github.com/mvp-scale/mm3/releases/download/v0.1.5",
+  "version": "0.1.6",
+  "base": "https://github.com/mvp-scale/mm3/releases/download/v0.1.6",
   "assets": {
-    "darwin-arm64": { "file": "mm3-0.1.5-darwin-arm64", "sha256": "edb709d8febe34a792f314376b827e779b4d67ed0d9a525fee789f379e75bd4d", "bytes": 122781232 },
-    "darwin-x64": { "file": "mm3-0.1.5-darwin-x64", "sha256": "088581cc597594c8d29ab6b500a9c33e4e7e3c4af4eae5cd370100226b9e644c", "bytes": 125926720 },
-    "linux-arm64": { "file": "mm3-0.1.5-linux-arm64", "sha256": "f2a3cf55c2822137545bac512b90ebe964a7c34a44ff0781a1e9af96f5954b3b", "bytes": 123866240 },
-    "linux-x64": { "file": "mm3-0.1.5-linux-x64", "sha256": "d05711e97a2d599907d3c6f50c6d989465beae788f350b560f7ff6c15d879fb0", "bytes": 127536320 },
-    "win-arm64": { "file": "mm3-0.1.5-win-arm64.exe", "sha256": "3a87ae0661f6d0349ef3f48a9b69aa5674f3c2f6a350675ad75069d5f5d6a4a4", "bytes": 82887680 },
-    "win-x64": { "file": "mm3-0.1.5-win-x64.exe", "sha256": "f2d8320fb941bc7ca8ddd16f94349a3bd889f538c3905ed0173d476cef016016", "bytes": 94586368 }
+    "darwin-arm64": { "file": "mm3-0.1.6-darwin-arm64", "sha256": "fdb438c892c11eda044de642cae4cb6792d325a2816bbed938c9668e84acccf3", "bytes": 122814256 },
+    "darwin-x64": { "file": "mm3-0.1.6-darwin-x64", "sha256": "f0cad95ff80269d1d739b10ef8d1f24728b54f20845445b9dd09cd0531278d71", "bytes": 125959744 },
+    "linux-arm64": { "file": "mm3-0.1.6-linux-arm64", "sha256": "158d5336802861aed036563ca04f3c168f83cb0635b3fc88a591992fda5f9e5d", "bytes": 123866240 },
+    "linux-x64": { "file": "mm3-0.1.6-linux-x64", "sha256": "d31919d26d8abad1264f513deef9d057ff4a0d445349b47d8edcfaf77675de94", "bytes": 127536320 },
+    "win-arm64": { "file": "mm3-0.1.6-win-arm64.exe", "sha256": "06256f615790a057a6cb308396345fec80ac1619ab5e91fd3f6872a0f85544ef", "bytes": 82920960 },
+    "win-x64": { "file": "mm3-0.1.6-win-x64.exe", "sha256": "603f73dfc7d8505bd98684aeb3cc3b42335d2b6145d74e973f07a93442a7e723", "bytes": 94619648 }
   }
 }

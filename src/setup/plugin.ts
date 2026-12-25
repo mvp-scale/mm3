@@ -12,10 +12,10 @@
  * `mm3 init`. Both `doctor` and `agent` (src/verbs/doctor.ts, src/help/agent.ts) share this one check so
  * neither can drift from the other on what "inside Claude Code" means.
  */
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Runner } from './runner.ts';
+import { INSTALL_TIMEOUT_MS, type Runner } from './runner.ts';
 
 export type PluginScope = 'user' | 'project' | 'local';
 
@@ -27,30 +27,48 @@ export interface PluginStatus {
 const SCOPES: readonly PluginScope[] = ['user', 'project', 'local'];
 const isScope = (v: unknown): v is PluginScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v);
 
-function walk(value: unknown, scopes: Set<PluginScope>, found: { any: boolean }): void {
+/** A folder by its real name, so a symlinked path still matches the `projectPath` claude recorded. */
+function realDir(dir: string): string {
+  let real: string;
+  try {
+    real = realpathSync.native(dir);
+  } catch {
+    real = path.resolve(dir);
+  }
+  return process.platform === 'win32' ? real.toLowerCase() : real;
+}
+
+/** `claude plugin list` names every project's installs: a project/local one counts only in its own project. An
+ *  entry with no `projectPath` is counted, as before. */
+function isElsewhere(obj: Record<string, unknown>, here: ReadonlySet<string>): boolean {
+  if (obj.scope !== 'project' && obj.scope !== 'local') return false;
+  return typeof obj.projectPath === 'string' && !here.has(realDir(obj.projectPath));
+}
+
+function walk(value: unknown, scopes: Set<PluginScope>, found: { any: boolean }, here: ReadonlySet<string>): void {
   if (Array.isArray(value)) {
-    for (const v of value) walk(v, scopes, found);
+    for (const v of value) walk(v, scopes, found, here);
     return;
   }
   if (!value || typeof value !== 'object') return;
   const obj = value as Record<string, unknown>;
   const name = typeof obj.name === 'string' ? obj.name : typeof obj.id === 'string' ? obj.id : '';
-  if (name === 'mm3' || name.startsWith('mm3@')) {
+  if ((name === 'mm3' || name.startsWith('mm3@')) && !isElsewhere(obj, here)) {
     found.any = true;
     if (isScope(obj.scope)) scopes.add(obj.scope);
   }
-  for (const v of Object.values(obj)) walk(v, scopes, found);
+  for (const v of Object.values(obj)) walk(v, scopes, found, here);
 }
 
 /** `installed: false` for "not installed", "claude isn't on PATH", or "the output didn't parse" — doctor and
- *  init both just want to know whether to offer `mm3 init --claude`, not why. */
-export function pluginStatus(runner: Runner): PluginStatus {
+ *  init both just want to know whether to offer `mm3 init --claude`, not why. `projectDirs` is "this project". */
+export function pluginStatus(runner: Runner, projectDirs: readonly string[] = [process.cwd()]): PluginStatus {
   const r = runner('claude', ['plugin', 'list', '--json']);
   if (r.status !== 0) return { installed: false, scopes: [] };
   try {
     const scopes = new Set<PluginScope>();
     const found = { any: false };
-    walk(JSON.parse(r.stdout), scopes, found);
+    walk(JSON.parse(r.stdout), scopes, found, new Set(projectDirs.map(realDir)));
     return { installed: found.any, scopes: [...scopes] };
   } catch {
     return { installed: false, scopes: [] };
@@ -62,10 +80,11 @@ export function marketplaceExists(runner: Runner): boolean {
   return r.status === 0 && /\bmvp-scale\b/u.test(r.stdout);
 }
 
-export const addMarketplace = (runner: Runner, packageDir: string) => runner('claude', ['plugin', 'marketplace', 'add', packageDir]);
-export const installPlugin = (runner: Runner, scope: 'user' | 'project') => runner('claude', ['plugin', 'install', 'mm3@mvp-scale', '--scope', scope]);
-export const uninstallPlugin = (runner: Runner, scope?: PluginScope) => runner('claude', ['plugin', 'uninstall', 'mm3@mvp-scale', ...(scope ? ['--scope', scope] : [])]);
-export const removeMarketplace = (runner: Runner) => runner('claude', ['plugin', 'marketplace', 'remove', 'mvp-scale']);
+const change = (runner: Runner, args: string[]) => runner('claude', ['plugin', ...args], { timeoutMs: INSTALL_TIMEOUT_MS });
+export const addMarketplace = (runner: Runner, packageDir: string) => change(runner, ['marketplace', 'add', packageDir]);
+export const installPlugin = (runner: Runner, scope: 'user' | 'project') => change(runner, ['install', 'mm3@mvp-scale', '--scope', scope]);
+export const uninstallPlugin = (runner: Runner, scope?: PluginScope) => change(runner, ['uninstall', 'mm3@mvp-scale', ...(scope ? ['--scope', scope] : [])]);
+export const removeMarketplace = (runner: Runner) => change(runner, ['marketplace', 'remove', 'mvp-scale']);
 
 /** `~/.claude/plugins/cache/mvp-scale`, the cache dir Claude leaves behind after `marketplace remove` (its own
  *  cleanup doesn't reach it, the same way a project's own `.mm3/` is left behind on our side). `homeDir`

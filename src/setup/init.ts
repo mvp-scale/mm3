@@ -25,7 +25,7 @@ import { resolveStoredKey, storeKey } from './keystore.ts';
 import { detectSelfSpec, findOnPath, isWritableDir, npmGlobalPrefix } from './npm-info.ts';
 import { addMarketplace, installPlugin, marketplaceExists, pluginStatus, type PluginScope } from './plugin.ts';
 import { confirm, readHidden, readLine, readOneLine, type PromptIO } from './prompt.ts';
-import type { Runner } from './runner.ts';
+import { INSTALL_TIMEOUT_MS, type Runner } from './runner.ts';
 import { installBinary, installPluginDir, standaloneBinPath, standalonePluginDir } from './standalone.ts';
 import { isStandalone } from '../util/embedded.ts';
 
@@ -64,6 +64,7 @@ const firstLine = (s: string): string => s.trim().split('\n')[0] ?? '';
 function failed(what: string, r: { stderr: string }, fallback: string): string {
   const missing = /spawnSync (\S+) ENOENT/.exec(r.stderr)?.[1];
   if (missing) return `${what} failed (${missing} was not found on PATH) → install ${missing === 'npm' ? 'Node.js, which includes npm' : missing}, then re-run "mm3 init"`;
+  if (r.stderr.startsWith('timed out')) return `${what} ${r.stderr} → check the network, then re-run "mm3 init"`;
   return `${what} failed → ${firstLine(r.stderr) || fallback}`;
 }
 const insideGitProject = (cwd: string): boolean => existsSync(path.join(cwd, '.git'));
@@ -73,6 +74,11 @@ const insideGitProject = (cwd: string): boolean => existsSync(path.join(cwd, '.g
  *  root (dist/cli.js, or a bin symlink one level up again). */
 function isPackageBin(binPath: string, pkgName: string): boolean {
   try {
+    // Windows: npm writes a .cmd shim beside the package rather than a symlink into it, so its text names the package.
+    if (/\.(cmd|bat)$/iu.test(binPath)) {
+      const target = readFileSync(binPath, 'utf8').replaceAll('\\', '/');
+      if (target.includes(`node_modules/${pkgName}/`) || target.includes(`/../${pkgName}/`)) return true;
+    }
     let dir = path.dirname(realpathSync(binPath));
     for (let i = 0; i < 6; i++) {
       const pj = path.join(dir, 'package.json');
@@ -188,7 +194,7 @@ async function stepCliNpm(flags: InitFlags, ctx: InitCtx): Promise<string[]> {
     if (!globalWritable) {
       return [line('problem', 'cli', 'the global npm prefix needs sudo → re-run "mm3 init --user" instead (never runs sudo for you)')];
     }
-    const r = ctx.runner('npm', ['install', '-g', self.spec]);
+    const r = ctx.runner('npm', ['install', '-g', self.spec], { timeoutMs: INSTALL_TIMEOUT_MS });
     if (r.status !== 0) return [line('problem', 'cli', failed(`npm install -g ${self.spec}`, r, "see npm's own output"))];
     writeInstallRecord(ctx.env, { mode: 'global', npmPrefix: prefix, installedAt: nowIso(ctx) });
     return [line('done', 'cli', `installed --global (npm prefix ${prefix})`)];
@@ -196,7 +202,7 @@ async function stepCliNpm(flags: InitFlags, ctx: InitCtx): Promise<string[]> {
 
   if (mode === 'user') {
     const userPrefix = path.join(ctx.homeDir, '.local');
-    const r = ctx.runner('npm', ['install', '-g', '--prefix', userPrefix, self.spec]);
+    const r = ctx.runner('npm', ['install', '-g', '--prefix', userPrefix, self.spec], { timeoutMs: INSTALL_TIMEOUT_MS });
     if (r.status !== 0) return [line('problem', 'cli', failed(`npm install -g --prefix ${userPrefix} ${self.spec}`, r, "see npm's own output"))];
     writeInstallRecord(ctx.env, { mode: 'user', npmPrefix: userPrefix, installedAt: nowIso(ctx) });
     const bin = path.join(userPrefix, 'bin');
@@ -207,7 +213,7 @@ async function stepCliNpm(flags: InitFlags, ctx: InitCtx): Promise<string[]> {
   }
 
   // local
-  const r = ctx.runner('npm', ['install', '-D', self.spec]);
+  const r = ctx.runner('npm', ['install', '-D', self.spec], { timeoutMs: INSTALL_TIMEOUT_MS });
   if (r.status !== 0) return [line('problem', 'cli', failed(`npm install -D ${self.spec}`, r, "see npm's own output"))];
   writeInstallRecord(ctx.env, { mode: 'local', projectDir: ctx.cwd, installedAt: nowIso(ctx) });
   return [line('done', 'cli', `installed --local (run it as npx mm3, in ${ctx.cwd})`)];
@@ -266,7 +272,7 @@ async function stepPlugin(flags: InitFlags, ctx: InitCtx, deferred: boolean): Pr
   // Using MM3 is scoped per project: the plugin defaults to project scope, enabled just for the project
   // init runs in — --scope user remains available as an explicit override.
   const scope: PluginScope = flags.scope ?? 'project';
-  const status = pluginStatus(ctx.runner);
+  const status = pluginStatus(ctx.runner, [ctx.cwd]);
   if (status.installed && (status.scopes as string[]).includes(scope)) {
     lines.push(line('already', 'plugin', `mm3@mvp-scale already installed (${scope} scope)`));
     return lines;

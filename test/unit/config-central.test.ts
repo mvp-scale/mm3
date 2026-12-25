@@ -111,7 +111,7 @@ describe('the generic merge', () => {
     expect(r.config).toEqual({
       budget: { usd: 2, runs: 200, per: 'day', since: '2026-01-01T00:00:00Z', warnAt: 0.8 },
       model: 'jev-9',
-      pricing: { 'jev-1.13.0': { inputPerMTok: 0.05, outputPerMTok: 0.1 }, 'other-model': { perCall: 0.01 } },
+      pricing: { ...DEFAULT_CONFIG.pricing, 'jev-1.13.0': { inputPerMTok: 0.05, outputPerMTok: 0.1 }, 'other-model': { perCall: 0.01 } },
       timeoutMs: 5000, // the file's value: env only relabels these four, it never changes the value shown
       retries: 2,
       backoffMs: 1000,

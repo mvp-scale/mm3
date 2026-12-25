@@ -5,6 +5,7 @@
  */
 import { isRehearsal } from '../classifier/port.ts';
 import { emit, m, type Value } from '../contract/emit.ts';
+import { MDL_KEYS } from '../contract/mdl-fields.ts';
 import type { CategoryGrade, ItemGrade, Shown, SubjectGrade } from '../contract/grade.ts';
 import type { Answer, Category, Depth, Gate, Mak, Mdl } from '../contract/types.ts';
 import { IRREVERSIBLE_NOTE } from '../contract/validate.ts';
@@ -59,9 +60,10 @@ export function consensusAndEscalate(
 
 /** `mdl: {recorded: [...]}` fields, or the string "none" when nothing was recorded. Named in `Mdl`'s own
  *  field order (why, area, stage, change, risk, problem, uses, touches, blast — the `uses` replaces plan
- *  2b's `nodes` in the same slot); any custom keys (mdl.extras) are appended next, sorted; `extra` (e.g.
+ *  2b's `nodes` in the same slot); any custom keys (every non-built-in key, stored flat) are appended next, sorted; `extra` (e.g.
  *  replay.ts's `['parent']`) always comes last. */
 export function mdlRecorded(mdl: Mdl | null, extra?: readonly string[]): Value {
+  const custom = Object.keys(mdl ?? {}).filter((k) => !MDL_KEYS.includes(k) && k !== 'nodes' && k !== 'extras');
   const fields = [
     ...(mdl?.why ? ['why'] : []),
     ...(mdl?.area && (!Array.isArray(mdl.area) || mdl.area.length) ? ['area'] : []),
@@ -72,7 +74,7 @@ export function mdlRecorded(mdl: Mdl | null, extra?: readonly string[]): Value {
     ...(mdl?.uses?.length ? ['uses'] : []),
     ...(mdl?.touches?.length ? ['touches'] : []),
     ...(mdl?.blast ? ['blast'] : []),
-    ...(mdl?.extras ? Object.keys(mdl.extras).sort() : []),
+    ...[...custom, ...Object.keys(mdl?.extras ?? {})].sort(),
     ...(extra ?? []),
   ];
   return fields.length ? fields : 'none';
@@ -96,6 +98,12 @@ export function commonNotes(notes: readonly string[], budgetNote: string, adapte
  * scalar() leaves them plain — see emit.ts). Both name what's actually true instead of pointing at a
  * passing item/category, which "why did this fail?" would make of a bare drillNext target.
  */
+export const CUT_NEXT = 'part of the code was not read · raise evidence.perItemChars (or totalChars), or name a line range, then run it again';
+/** `next`, unless the code was cut and the gate isn't already a fail: then what was missed comes first. */
+export function cutNext(cut: boolean, gate: Gate, next: string): string {
+  return cut && gate !== 'fail' ? CUT_NEXT : next;
+}
+
 const GOAL_ONLY_NEXT = 'the goal missed though every part passed · fix what is missing, then run it again';
 const ALL_SKIPPED_NEXT = 'every item was skipped · raise depth or narrow over, then run it again';
 
@@ -130,16 +138,18 @@ export function regressionNext(id: string, regressed: readonly number[], categor
 }
 
 /**
- * pass → onPass. Otherwise drill the worst item (worstFirst's own order). Two ways a sweep can be non-pass
+ * pass → onPass. Otherwise drill the worst item (worstFirst's own order). With none to drill and some items
+ * `skipped`, say that (never "every part passed": the skipped ones weren't checked). Otherwise two ways a sweep can be non-pass
  * with nothing to drill into: every item's own categories clear the bar and only the goal misses (`worst` is
  * empty, `graded` isn't — the goal-only case, same shape as outcomeNext's own categories-all-pass check), or
  * nothing was graded at all because every item was skipped past the depth cap (both empty). Either way,
  * pointing drillNext at a passing item ("why did this fail?" on something that didn't) would be worse than
  * just saying which of the two happened.
  */
-export function sweepNext(id: string, gate: Gate, worst: readonly ItemGrade[], graded: readonly ItemGrade[], onPass: string): string {
+export function sweepNext(id: string, gate: Gate, worst: readonly ItemGrade[], graded: readonly ItemGrade[], onPass: string, skipped = 0): string {
   if (gate === 'pass') return onPass;
   if (worst.length) return drillNext(id, worst[0]!.id);
+  if (skipped && graded.length) return `${skipped === 1 ? '1 item was' : `${skipped} items were`} skipped and not checked · raise depth or narrow over, then run it again`;
   return graded.length ? GOAL_ONLY_NEXT : ALL_SKIPPED_NEXT;
 }
 

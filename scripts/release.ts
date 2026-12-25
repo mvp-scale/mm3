@@ -122,19 +122,23 @@ const trialOn = (ledger: LedgerRecord[], fingerprint: string): StartedRecord | u
 /** A ceremony counts for a release when it ran on that version, or on a build of the same x.y.z before the plain number was cut. */
 export const onLine = (ceremonyVersion: string, version: string): boolean => ceremonyVersion === version || ceremonyVersion.startsWith(`${version}-nightly.`);
 
-/** The passed ceremony whose evidence still stands at `ref`: it ran on this release, and nothing it tested (the code and the text agents read) differs between the commit it ran on and `ref`. A version number, docs, scripts or workflow changing is not a reason to spend half an hour and millions of tokens again. */
+/** Nothing the ceremony tested (the code, the text agents read, and the runtime dependencies bundled with them) differs between the commit it ran on and `ref`. */
+function sameTested(m: Manifest, io: Io, s: StartedRecord, ref: string): boolean {
+  const deps = (r: string): string => { try { return JSON.stringify((JSON.parse(show(io, r, 'package.json') ?? '{}') as { dependencies?: unknown }).dependencies ?? {}); } catch { return ''; } };
+  return s.versionCommit != null && deps(s.versionCommit) === deps(ref) && JSON.stringify(cleanLines(io, s.versionCommit, m.tested)) === JSON.stringify(cleanLines(io, ref, m.tested));
+}
+
+/** The passed ceremony whose evidence still stands at `ref`, whatever version number it ran under: what it tested is unchanged. A version number, the pinned Jev version (agents run on sample answers, so a ceremony never asks Jev), docs, scripts or workflow changing is not a reason to spend half an hour and millions of tokens again. */
 export function ceremonyStands(m: Manifest, io: Io, ledger: LedgerRecord[], ref: string): { id: string; version: string; commit: string } | undefined {
   const last = lastFormal(ledger);
-  const commit = last?.started.versionCommit;
-  if (!last || !commit || !last.finished.passed || !onLine(last.started.version, m.version)) return undefined;
-  return JSON.stringify(cleanLines(io, commit, m.tested)) === JSON.stringify(cleanLines(io, ref, m.tested)) ? { id: last.started.id, version: last.started.version, commit } : undefined;
+  if (!last?.finished.passed || !sameTested(m, io, last.started, ref)) return undefined;
+  return { id: last.started.id, version: last.started.version, commit: last.started.versionCommit! };
 }
 
 /** A ceremony already ran on this release's code and did not pass: running it again on the same code would only repeat it. */
 function ceremonyOnThisCode(m: Manifest, io: Io, ledger: LedgerRecord[], ref: string): boolean {
   const last = lastFormal(ledger);
-  const commit = last?.started.versionCommit;
-  return last !== undefined && commit != null && onLine(last.started.version, m.version) && JSON.stringify(cleanLines(io, commit, m.tested)) === JSON.stringify(cleanLines(io, ref, m.tested));
+  return last !== undefined && sameTested(m, io, last.started, ref);
 }
 
 /** What a ceremony costs, in the owner's terms: no TypeSafe dollars (the sample provider answers), Claude subscription quota for the agents, and the size of the last one so the number is not a guess. */
@@ -186,15 +190,15 @@ export function survey(m: Manifest, io: Io, ledger: LedgerRecord[], fingerprint:
   steps.push({ id: `npm nightly is ${m.version}, built from ${open.length ? 'the merged head' : short}`, cost: 'free: GitHub Actions on a public repo', state: label || taken ? 'missing' : out ? 'done' : 'todo', detail: label ?? (taken ? `${m.version} is already on npm from ${builtFrom.slice(0, 7)}; nightly is at ${open.length ? 'a new head' : short} → bump the version in a PR (and in release.json) to release again` : out ? `${tag}, built from ${short}` : `will publish exactly ${m.version} to npm's nightly tag`) });
   const cer = lastFormal(ledger);
   const stands = ceremonyStands(m, io, ledger, ahead);
-  const sameCode = cer !== undefined && cer.started.versionCommit != null && onLine(cer.started.version, m.version) && JSON.stringify(cleanLines(io, cer.started.versionCommit, m.tested)) === JSON.stringify(cleanLines(io, ahead, m.tested));
+  const sameCode = ceremonyOnThisCode(m, io, ledger, ahead);
   steps.push({ id: 'formal ceremony on this release', cost: stands ? 'free' : ceremonyCost(ledger), state: stands ? 'done' : sameCode ? 'missing' : 'todo', detail: stands ? `${stands.id} (${stands.version}) passed, and ${m.tested.join(', ')} are unchanged since ${stands.commit} → its evidence stands, no re-run` : sameCode ? `${cer!.started.id} did not pass on this same code → the evidence prints under STATUS; fix it in a PR` : `will run last, in a clean worktree: about half an hour, free path, its progress prints below (the code or the text agents read changed since ${cer?.started.versionCommit ?? 'the last ceremony'})` });
   return { steps, open };
 }
 
 /** The three lines every nightly run ends with, so the state is never in the middle of a paragraph: what is released, whether the build is certified, whether main can go. */
-export function statusLines(m: Manifest, ledger: LedgerRecord[], npmVersion: string, released: boolean): string[] {
+export function statusLines(m: Manifest, ledger: LedgerRecord[], npmVersion: string, released: boolean, standing?: string): string[] {
   const cer = lastFormal(ledger);
-  const on = cer && onLine(cer.started.version, m.version) ? cer : undefined;
+  const on = cer && (onLine(cer.started.version, m.version) || cer.started.id === standing) ? cer : undefined; // standing: an earlier version's ceremony whose tested code is unchanged
   const passed = on && (on.finished.passed || m.accept.includes(on.started.id));
   return [
     'STATUS',
@@ -212,6 +216,18 @@ export function briefLines(ledger: LedgerRecord[], npmVersion: string): string[]
   return ceremonyBrief(cer.started, cer.finished, before);
 }
 
+type CheckRun = { name: string; status: string; conclusion: string | null };
+
+/** Every check run on a commit. GitHub hands them out a page at a time (30 unless asked, at most 100), so this reads pages until it has the total GitHub states, or a page comes back empty. */
+function checkRuns(io: Io, head: string): { runs: CheckRun[]; total: number } {
+  const runs: CheckRun[] = [];
+  for (let page = 1; ; page++) {
+    const got = JSON.parse(io.gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs?per_page=100&page=${page}`, '--jq', '{total_count, check_runs: [.check_runs[] | {name, status, conclusion}]}'])) as { total_count: number; check_runs: CheckRun[] };
+    runs.push(...got.check_runs);
+    if (runs.length >= got.total_count || got.check_runs.length === 0) return { runs, total: got.total_count };
+  }
+}
+
 /** After everything ran: what a person looking at the branch, npm and CI would see, each read from there. The version must be the plain number and nothing else. */
 export function verify(m: Manifest, io: Io): Check[] {
   io.git(['fetch', '-q', '--tags', 'origin', 'nightly']);
@@ -219,8 +235,8 @@ export function verify(m: Manifest, io: Io): Check[] {
   const short = head.slice(0, 7);
   const tag = io.npmTags().nightly ?? '';
   const built = tag ? io.npmHead(tag) : '';
-  const runs = JSON.parse(io.gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs`, '--jq', '[.check_runs[] | {name, status, conclusion}]'])) as Array<{ name: string; status: string; conclusion: string | null }>;
-  const ci = rollupProblem(runs.map((r) => ({ name: r.name, status: r.status.toUpperCase(), conclusion: (r.conclusion ?? '').toUpperCase() })));
+  const { runs, total } = checkRuns(io, head);
+  const ci = runs.length < total ? `read ${runs.length} of ${total} check runs` : rollupProblem(runs.map((r) => ({ name: r.name, status: r.status.toUpperCase(), conclusion: (r.conclusion ?? '').toUpperCase() })));
   const v = pkgVersion(show(io, 'origin/nightly', 'package.json'));
   return [
     { id: 'npm nightly is a plain x.y.z version', ok: versionProblem(tag, 'npm nightly') === undefined, detail: versionProblem(tag, 'npm nightly') ?? tag },
@@ -231,7 +247,11 @@ export function verify(m: Manifest, io: Io): Check[] {
   ];
 }
 
-const keeps = (file: string, include: string[]): boolean => include.some((p) => file === p || file.startsWith(p.endsWith('/') ? p : `${p}/`));
+/** A file a path list names, by file or folder. An entry starting with "!" takes its files back out. */
+const keeps = (file: string, include: string[]): boolean => {
+  const under = (p: string): boolean => file === p || file.startsWith(p.endsWith('/') ? p : `${p}/`);
+  return include.some((p) => !p.startsWith('!') && under(p)) && !include.some((p) => p.startsWith('!') && under(p.slice(1)));
+};
 
 /** The files a ref would give main: "<blob> <path>" for every tracked file the allow-list keeps. Two refs with the same lines hold the same clean copy. */
 export function cleanLines(io: Io, ref: string, include: string[]): string[] {
@@ -354,7 +374,7 @@ async function nightly(m: Manifest, io: Io, yes: boolean): Promise<number> {
     if (code !== 0) console.log('✖ the ceremony could not run → nothing was tested');
     comment(io, merged[merged.length - 1], ((): string => { const l = lastFormal(readLedger()); return l && l.started.version === npmVersion ? `**${l.started.id}: formal ceremony on ${npmVersion}: ${l.finished.passed ? 'passed' : 'did not pass'}** (read it: npm run agentic:release-report -- ${l.started.id})` : ''; })());
   }
-  console.log(['', ...statusLines(m, readLedger(), npmVersion, true), '', ...briefLines(readLedger(), npmVersion)].join('\n'));
+  console.log(['', ...statusLines(m, readLedger(), npmVersion, true, ceremonyOnThisCode(m, io, readLedger(), head) ? lastFormal(readLedger())?.started.id : undefined), '', ...briefLines(readLedger(), npmVersion)].join('\n'));
   return 0;
 }
 
@@ -392,7 +412,7 @@ export function surveyMain(m: Manifest, io: Io, ledger: LedgerRecord[], fingerpr
   const trial = trialOn(ledger, fingerprint);
   steps.push({ id: 'agent trials ran on the current guidance', state: trial ? 'done' : 'missing', detail: trial ? trial.id : 'none → npm run agentic:feature -- <job>' });
   const last = lastFormal(ledger);
-  const onBuild = last !== undefined && (last.started.version === m.version || last.started.version.startsWith(`${m.version}-nightly.`));
+  const onBuild = last !== undefined && (onLine(last.started.version, m.version) || sameTested(m, io, last.started, head));
   steps.push({ id: `a formal ceremony ran on a ${m.version} nightly`, state: onBuild ? 'done' : 'missing', detail: onBuild ? `${last.started.id} on ${last.started.version}` : `none → npm run ceremony -- --version ${io.npmTags().nightly ?? '<npm nightly version>'}` });
   const passed = onBuild && (last.finished.passed || m.accept.includes(last.started.id));
   steps.push({ id: 'it passed, or the owner accepted it (release.json "accept")', state: passed ? 'done' : 'missing', detail: !onBuild ? '-' : last.finished.passed ? `${last.started.id} passed` : `${last.started.id} did not pass → read it, fix it, or list its id under "accept"` });

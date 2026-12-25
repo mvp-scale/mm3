@@ -24,16 +24,10 @@ function shimBin(): string {
   return dir;
 }
 
-// `mm3 template class` (skills/mm3/templates/class.yaml) names `src/handlers/user.ts` as its own
-// worked example's where: — tempProject()'s own default (src/user.ts) doesn't match it, so this project needs
-// that exact file to exist for "mm3 class review.yaml" (the template piped straight through) to find it.
-const HANDLER_TS =
-  'export function findUser(req, res) {\n  const id = req.query.id;\n  const sql = `SELECT * FROM users WHERE id = ${id}`;\n  db.query(sql, (err, rows) => {\n    if (err) return res.status(500).send(err.message);\n    res.json(rows[0]);\n  });\n}\n';
-
 // Skipped on Windows: the quickstart lines are POSIX shell run through a `#!/bin/sh` shim on a ':'-separated PATH (the Windows install is a .cmd shim, not this).
 describe.skipIf(process.platform === 'win32')('README Quickstart, run for real', () => {
   it('every line exits 0, in order', () => {
-    const { root } = tempProject({ 'src/handlers/user.ts': HANDLER_TS });
+    const { root } = tempProject({}); // empty: the quickstart has to make what it reads
     const bin = shimBin();
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, MM3_HOME: root, MM3_PROVIDER: 'fake', MM3_ACTOR: 'readme', TYPESAFE_API_KEY: '', AI_GATEWAY_API_KEY: '' };
     let combined = '';

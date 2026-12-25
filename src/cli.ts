@@ -29,6 +29,8 @@ import { relativeToCwd, resolvePaths, type Mm3Paths } from './ledger/paths.ts';
 import type { Level } from './lens/request.ts';
 import { runMcpServer, type McpIo } from './mcp/stdio.ts';
 import { resolveStoredKey } from './setup/keystore.ts';
+import { GitError } from './evidence/git.ts';
+import { registerSecret } from './ledger/redact.ts';
 import { runInit, type InitFlags } from './setup/init.ts';
 import { realRunner } from './setup/runner.ts';
 import type { Runner } from './setup/runner.ts';
@@ -200,6 +202,18 @@ const RUNNERS = { class: runClass, scan: runScan, drill: runDrill, loop: runLoop
 // identity-selection call can't be added without it by accident the way selectProvider/providerIdentity were.
 const resolveStoredFor = (c: CliCtx) => () => resolveStoredKey(c.runner, c.platform, c.env);
 
+// The commands that write what the user typed into the ledger.
+const RECORDING: ReadonlySet<string> = new Set([...VERBS, 'outcome']);
+
+/** The user's own key has no shape the redaction patterns can know, and it may be pasted into a goal. Registered before
+ *  any command that records text, whichever provider runs it. */
+function registerKeys(c: CliCtx): void {
+  const { TYPESAFE_API_KEY: direct, AI_GATEWAY_API_KEY: gateway } = c.env;
+  registerSecret(direct);
+  registerSecret(gateway);
+  if (!direct?.trim() && !gateway?.trim()) registerSecret(resolveStoredFor(c)()?.apiKey);
+}
+
 /** Most provider-selection failures (no key) are bucketed as provider errors (exit 1); a JevConfigError can
  *  instead carry exit 2 — a bad TYPESAFE_BASE_URL is a config mistake to fix, not a runtime provider failure. */
 const providerExit = (e: unknown): 1 | 2 => (e instanceof JevConfigError ? e.exit : 1);
@@ -281,6 +295,8 @@ async function dispatch(argv: string[], ctx: CliCtx): Promise<{ exit: number; te
     if (nodeStop) return finish(2, nodeStop);
   }
 
+  if (RECORDING.has(command)) registerKeys(ctx);
+
   // template needs no project to run: it never spends and never writes. When --parent is given, it still tries
   // a project (to shape the sample to that run) but never insists on one — no project, or the id not in its
   // ledger, just falls back to the sweep sample (runTemplate's own drillSampleFile).
@@ -357,6 +373,7 @@ async function dispatch(argv: string[], ctx: CliCtx): Promise<{ exit: number; te
     positionalCount('config', positionals, 0, values.load ? 1 : 0);
     const configPaths = resolvePaths(ctx.cwd, ctx.env);
     const projectLine = configPaths ? relativeToCwd(ctx.cwd, configPaths.root) || '.' : 'none';
+    if (values.load) registerKeys(ctx); // it records the file's settings, and a key may be pasted into one
     const r = values.load
       ? runConfigLoad(configPaths, positionals[0], ctx.cwd, projectLine)
       : values.write
@@ -647,6 +664,7 @@ async function runCaught(argv: string[], ctx: CliCtx): Promise<{ exit: number; t
     if (e instanceof BudgetError) return finish(3, e.message);
     if (e instanceof LedgerError) return finish(e.exit, e.message);
     if (e instanceof JevConfigError) return finish(e.exit, e.message);
+    if (e instanceof GitError) return finish(2, e.message);
     if (e instanceof LockError || e instanceof StoreError) return finish(1, e.message);
     const plain = systemStop(e);
     if (plain) return finish(1, plain);

@@ -13,20 +13,11 @@ import type { Item, Resolved, Resolver, UnitRef } from '../contract/layers.ts';
 import { listFilesAtRef, readFileAtRef, repoRootFor } from './git.ts';
 import { expandGlob, globToRegExp, MAX_FILES } from './glob.ts';
 import { isOutside } from './paths.ts';
-import { splitCalls, splitFunctions } from './split.ts';
+import { splitCalls, splitFile, type Unit } from './split.ts';
+import { isBinary } from '../util/text.ts';
 
-export type UnitReadResult = { ok: true; text: string } | { ok: false; error: string };
-
-const LINES = /^(\d+)-(\d+)$/;
-
-/** A unit's own "start-end" -> {start, end}, or undefined if it isn't well-formed. */
-function lineRange(lines: string): { start: number; end: number } | undefined {
-  const m = LINES.exec(lines);
-  if (!m) return undefined;
-  const start = Number(m[1]);
-  const end = Number(m[2]);
-  return start >= 1 && start <= end ? { start, end } : undefined;
-}
+/** `unit`: where the code is now (its lines may have moved since the stored one). */
+export type UnitReadResult = { ok: true; text: string; unit: UnitRef } | { ok: false; error: string };
 
 /** The sweep's first layer: a glob becomes whole-file items, id = the relative path. */
 function readFiles(root: string, spec: string, notes: string[], maxFiles: number): Resolved[] {
@@ -49,16 +40,26 @@ function readFiles(root: string, spec: string, notes: string[], maxFiles: number
       notes.push(`${rel}: could not read, skipped`);
       continue;
     }
+    if (isBinary(text)) {
+      notes.push(`${rel}: not text (a picture or another binary file), skipped`);
+      continue;
+    }
+    if (!text.trim()) {
+      notes.push(`${rel}: blank, skipped`);
+      continue;
+    }
     const lineCount = text ? text.split('\n').length : 1;
     out.push({ name: rel, text, unit: { path: rel, kind: 'file', name: rel, lines: `1-${lineCount}` } });
   }
   return out;
 }
 
-/** A file's functions. splitFunctions' start/end are already file-absolute. */
-function readFunctions(parent: Item): Resolved[] {
+/** A file's functions. splitFile's start/end are already file-absolute. A file it can't split goes whole, noted. */
+function readFunctions(parent: Item, notes: string[]): Resolved[] {
   const unit = parent.unit!;
-  return splitFunctions(parent.text).map((u) => ({
+  const { units, whole } = splitFile(parent.text, unit.path);
+  if (whole) notes.push(`${unit.path}: ${whole}, sent whole`);
+  return units.map((u) => ({
     name: u.name,
     text: u.text,
     unit: { path: unit.path, kind: 'function' as const, name: u.name, lines: `${u.start}-${u.end}` },
@@ -81,7 +82,7 @@ function readCalls(parent: Item): Resolved[] {
 export function createCodeResolver(root: string, notes: string[], maxFiles: number = MAX_FILES): Resolver {
   return (_layer: string, spec: string, parent: Item | null): Resolved[] => {
     if (parent === null) return readFiles(root, spec, notes, maxFiles);
-    if (parent.unit!.kind === 'file') return readFunctions(parent);
+    if (parent.unit!.kind === 'file') return readFunctions(parent, notes);
     return readCalls(parent);
   };
 }
@@ -122,6 +123,14 @@ function readFilesAt(root: string, ref: string, spec: string, notes: string[], w
       notes.push(`${rel}: could not read at ${ref}, skipped`);
       continue;
     }
+    if (isBinary(text)) {
+      notes.push(`${rel}: not text (a picture or another binary file), skipped`);
+      continue;
+    }
+    if (!text.trim()) {
+      notes.push(`${rel}: blank, skipped`);
+      continue;
+    }
     const lineCount = text ? text.split('\n').length : 1;
     out.push({ name: rel, text, unit: { path: rel, kind: 'file', name: rel, lines: `1-${lineCount}` } });
   }
@@ -138,15 +147,50 @@ function readFilesAt(root: string, ref: string, spec: string, notes: string[], w
 export function createCodeResolverAt(root: string, ref: string, notes: string[], wherePaths: readonly string[] = [], maxFiles: number = MAX_FILES): Resolver {
   return (_layer: string, spec: string, parent: Item | null): Resolved[] => {
     if (parent === null) return readFilesAt(root, ref, spec, notes, wherePaths, maxFiles);
-    if (parent.unit!.kind === 'file') return readFunctions(parent);
+    if (parent.unit!.kind === 'file') return readFunctions(parent, notes);
     return readCalls(parent);
   };
 }
 
-/** Re-reads one stored UnitRef's current text from disk, for drill continuing from a parent run. Errors are
- * plain strings, not "✖ field: …" stops — the caller (drill.ts) knows which field is at fault (mak.from)
+const lineCountOf = (text: string): number => (text ? text.split('\n').length : 1);
+
+/** What the run that listed an item knows of it: `same` says whether this is the code it judged (absent when it
+ *  judged none), `repeated` whether the item's name was shared with another. */
+export interface Judged {
+  same?: (text: string) => boolean;
+  repeated: boolean;
+}
+
+/** A name without the ~2 that only counts repeats. */
+const bare = (name: string): string => name.replace(/~\d+$/u, '');
+
+/** Where a stored function (or a call inside `enclosing`) is in the file now, or why it can't be told. A name's
+ *  ~2 is only its place among repeats and moves with them, so the code that was judged decides; a name alone
+ *  only when nothing else has it. */
+function findUnit(text: string, unit: UnitRef, enclosing: string | undefined, judged: Judged): { start: number; end: number } | string {
+  const { units, whole } = splitFile(text, unit.path);
+  const named = (list: Unit[], name: string): Unit[] => list.filter((u) => bare(u.name) === bare(name));
+  const found =
+    unit.kind === 'function'
+      ? named(units, unit.name).map((u) => ({ ...u, asStored: u.name === unit.name }))
+      : named(units, enclosing ?? '').flatMap((fn) =>
+          named(splitCalls(fn.text), unit.name).map((c) => ({ ...c, start: c.start + fn.start - 1, end: c.end + fn.start - 1, asStored: c.name === unit.name && fn.name === enclosing })),
+        );
+  if (!found.length) return whole ? `${unit.path} ${whole}, so "${unit.name}" can't be found` : `"${unit.name}" is no longer in ${unit.path}`;
+  const matches = found.filter((u) => judged.same?.(u.text));
+  const match = matches.find((u) => u.asStored) ?? matches[0];
+  if (match) return match;
+  if (found.length === 1 && !judged.repeated) return found[0]!;
+  // Nothing was judged (the item was never asked about): it is still the one if neither name nor lines moved.
+  const unmoved = judged.same ? undefined : found.find((u) => u.asStored && `${u.start}-${u.end}` === unit.lines);
+  return unmoved ?? `there is more than one "${bare(unit.name)}" in ${unit.path} and none is the code that was judged`;
+}
+
+/** Re-reads one stored UnitRef's current text from disk, for drill continuing from a parent run. A function or a
+ * call is found again by its code and name (findUnit; `enclosing`: the function a call sits in), never by its old line numbers. Errors
+ * are plain strings, not "✖ field: …" stops — the caller (drill.ts) knows which field is at fault (mak.from)
  * and wraps the reason into its own stop text. */
-export function readUnit(root: string, unit: UnitRef): UnitReadResult {
+export function readUnit(root: string, unit: UnitRef, enclosing?: string, judged: Judged = { repeated: false }): UnitReadResult {
   const full = path.resolve(root, unit.path);
   const rel = path.relative(root, full);
   const outside: UnitReadResult = { ok: false, error: `"${unit.path}" is outside the project` };
@@ -160,10 +204,8 @@ export function readUnit(root: string, unit: UnitRef): UnitReadResult {
   } catch {
     return { ok: false, error: `cannot read "${unit.path}"` };
   }
-  if (unit.kind === 'file') return { ok: true, text };
-  const range = lineRange(unit.lines);
-  if (!range) return { ok: false, error: `"${unit.path}:${unit.lines}" has a bad line range` };
-  const lines = text.split('\n');
-  if (range.end > lines.length) return { ok: false, error: `"${unit.path}:${unit.lines}" is past the end of the file now` };
-  return { ok: true, text: lines.slice(range.start - 1, range.end).join('\n') };
+  if (unit.kind === 'file') return { ok: true, text, unit: { ...unit, lines: `1-${lineCountOf(text)}` } };
+  const found = findUnit(text, unit, enclosing, judged);
+  if (typeof found === 'string') return { ok: false, error: found };
+  return { ok: true, text: text.split('\n').slice(found.start - 1, found.end).join('\n'), unit: { ...unit, lines: `${found.start}-${found.end}` } };
 }

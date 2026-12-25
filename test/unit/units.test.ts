@@ -90,10 +90,10 @@ describe('createCodeResolver', () => {
 describe('readUnit', () => {
   it('kind file: the whole current file', () => {
     const { root } = tempProject({ 'src/handlers.ts': HANDLERS });
-    expect(readUnit(root, { path: 'src/handlers.ts', kind: 'file', name: 'src/handlers.ts', lines: '1-35' })).toEqual({ ok: true, text: HANDLERS });
+    expect(readUnit(root, { path: 'src/handlers.ts', kind: 'file', name: 'src/handlers.ts', lines: '1-35' })).toEqual({ ok: true, text: HANDLERS, unit: expect.objectContaining({ lines: `1-${HANDLERS.split('\n').length}` }) });
   });
 
-  it('kind function: re-reads the stored range from the current file', () => {
+  it('kind function: found again by name in the current file', () => {
     const { root } = tempProject({ 'src/handlers.ts': HANDLERS });
     const r = readUnit(root, { path: 'src/handlers.ts', kind: 'function', name: 'findUser', lines: '5-9' });
     expect(r.ok && r.text).toBe(HANDLERS.split('\n').slice(4, 9).join('\n'));
@@ -102,7 +102,7 @@ describe('readUnit', () => {
   it('the code moved since the parent run: a clean error, never a throw', () => {
     const { root } = tempProject({ 'src/a.ts': 'x\n' });
     expect(readUnit(root, { path: 'src/gone.ts', kind: 'file', name: 'src/gone.ts', lines: '1-1' })).toEqual({ ok: false, error: 'cannot read "src/gone.ts"' });
-    expect(readUnit(root, { path: 'src/a.ts', kind: 'function', name: 'f', lines: '5-9' })).toEqual({ ok: false, error: '"src/a.ts:5-9" is past the end of the file now' });
+    expect(readUnit(root, { path: 'src/a.ts', kind: 'function', name: 'f', lines: '5-9' })).toEqual({ ok: false, error: '"f" is no longer in src/a.ts' });
     expect(readUnit(root, { path: '../outside.ts', kind: 'file', name: 'x', lines: '1-1' })).toEqual({ ok: false, error: '"../outside.ts" is outside the project' });
   });
 

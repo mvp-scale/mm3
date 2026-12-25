@@ -7,7 +7,6 @@
 | Install | `npm install` |
 | Typecheck | `npm run typecheck` |
 | Node floor: `src/` compiles against the oldest supported Node types (22) | `npm run check:node-floor` |
-| Node floor: src compiles against the oldest supported Node types (22) | `npm run check:node-floor` |
 | Default tests (unit, contract, golden; no network, no build) | `npm test` |
 | CLI end-to-end (builds first) | `npm run test:cli` |
 | Offline tour of every verb, template, outcome, budget and doctor (builds first) | `npm run test:flows` |
@@ -21,6 +20,7 @@
 | Tarball content check (files allow-list, required entry points) | `npm run check:pack` |
 | Header-comment / unused-export check | `npm run check:hygiene` |
 | Regenerate the evidence doc index | `npm run gen:evidence-index` |
+| New Jev version? `check` is free (published versions and prices against ours); `trial` and `real` compare a version with the pinned one and cost cents (`--yes` to spend, capped in code); `report` reads a trial back. Not in `npm test` or CI | `npm run jev -- check` · `npm run jev -- trial --candidate <id>` · `npm run jev -- real --candidate <id> --from <project> --out <file> --labels <file>` · `npm run jev -- score --out <file> --labels <file>` · `npm run jev -- report` |
 | Validate the Claude Code plugin and marketplace | `claude plugin validate .` |
 | Bundle the plugin's single-file CLI (`bin/mm3.mjs`) | `npm run build:plugin` |
 | Check the committed bundle matches a fresh build | `npm run check:plugin` |
@@ -55,17 +55,8 @@
 
 | Path | Holds |
 |---|---|
-| `src/` | engine: the YAML contract (read, validate, layers, grade, emit), evidence (code/git/units), providers, ledger, verbs, CLI |
 | `BACKLOG.md` | what's next and what's parked; delete a line when it ships |
-| `docs/` | the public contract (`contract.md`), the numbers (`numbers.md`), generated evidence for its claims (`evidence/`, indexed by `evidence/README.md`) and the README's images (`assets/`) |
-| `skills/mm3/` | the Agent Skill (`SKILL.md` + references) |
 | `launcher/` | what the Claude Code plugin runs (`mm3-launch`, `mm3-launch.ps1`): Node 22.13+ runs MM3 as before, else it downloads the self-contained build and checks it against `checksums.json` (generated) |
-| `.claude-plugin/` | Claude Code plugin + marketplace manifests |
-| `test/{unit,contract,golden,e2e,live,gen}` | test tiers and mock-data generators |
-| `test/docker/` | clean-room test image + runner |
-| `scripts/` | build, check and bench tooling |
-| `site/` | the mm3lab.dev page and its demo data (`scenes/`, `story.yaml`) |
-| `.github/` | CI, nightly and release (`workflows/`), and the pre-commit hook (`hooks/`) |
 
 ## Branches and releases
 
@@ -74,7 +65,7 @@
 | `nightly` | day-to-day development; feature branches merge here through a PR | npm `nightly` = the plain release number `x.y.z`, only through `npm run release -- nightly` (no daily build, no GitHub Release or tag) |
 | `main` | releases only: a clean copy of the tested nightly, never worked in | npm `latest` = the same package promoted, plus one GitHub Release and tag `vX.Y.Z`, only through `npm run release -- main` |
 
-**A formal release is one number going up.** `0.1.2` becomes `0.1.3`, on nightly and on main, with no date, commit or label attached; those belong to features. Define it first in `release.json` (version, one-line title, the paths main keeps, the paths a ceremony tests; no PR list: the release finds the open PRs itself), build it on one branch, and open one PR into `nightly` with everything the release needs: the code and tests, the CHANGELOG lines under `## Unreleased: X.Y.Z, on the nightly build`, the README's nightly badge, the version in `package.json` and `release.json`, and any side fix found on the way. No separate PR for a visible-version cue, a harness fix or a docs touch-up while the release is open. Then two commands. `npm run release -- nightly` takes everything merged since the last nightly, merges every open, green, non-draft PR into nightly itself (oldest first, only if it says the release version), validates it, and publishes exactly `X.Y.Z` to npm's `nightly` tag (npm takes a version once, so a version already out must be bumped in a PR to release again; there is no daily build and no GitHub Release or tag for a nightly). It reads the branch, npm (version and the commit npm recorded) and CI back and says "RELEASED" only when they agree, runs the formal ceremony as its last step unless a passed one still stands (same x.y.z, and the tested code and agent-read text unchanged since: a version bump, docs or scripts never repeat it; clean worktree, real `npm ci`, free path, about half an hour, progress printed, when it does run), and ends with three STATUS lines (nightly released or not, the ceremony passed, did not pass or NOT RUN with nothing running, whether main is ready) and, when a ceremony ran, its evidence: score, what blocked it and why, what changed since the last pass, impact, blast radius and the commands. Every step is labelled with what it costs. `npm run release -- main` refuses unless the ledger chain is intact, nightly holds that version with its evidence, trials ran on the current guidance, a ceremony passed on it (or its id is accepted in `release.json`) and the tested code is unchanged since; if main already holds that version it says "nothing new" and stops. Otherwise it builds ONE clean commit from nightly with only the "include" paths (the changelog heading becomes `## vX.Y.Z, <date>`) and opens a PR into `main`, which the owner squash-merges; running it again then promotes the same package to npm `latest` with `npm dist-tag add`, creates the one GitHub Release and tag `vX.Y.Z`, reads npm, the tag and main back, and writes the receipt. Main is never worked in and holds no tests: only nightly runs CI. Feature work may carry extra labels in its version; nightly and main never do. `nightly` and `main` are protected, so records are not pushed to them: a receipt is a comment on the release PR and its ledger line rides the next feature PR.
+**A formal release is one number going up**, on nightly and then on main, only through `npm run release -- nightly` and `npm run release -- main`. Read `docs/releasing.md` before you prepare or run one. These hold at all times: main is never worked in and holds no tests; everything a release needs goes in one PR into `nightly`; npm takes a version once, so a version already out must be bumped in a PR; nightly and main versions carry no date, commit or label; `nightly` and `main` are protected, so records are never pushed to them.
 
 Publishing runs only when the repo variable `MM3_PUBLISH` is `true`, and only through npm trusted publishing (OIDC). There is no npm token in the repo.
 

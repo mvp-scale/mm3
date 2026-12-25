@@ -1,6 +1,6 @@
 {
-  "version": "0.1.5",
-  "title": "MM3 installs in any coding agent, and shows what was tested",
+  "version": "0.1.6",
+  "title": "MM3 moves to Jev 1.16, and large sweeps read every file",
   "accept": [],
   "include": [
     "README.md",
@@ -25,10 +25,13 @@
   ],
   "tested": [
     "src",
-    "bin",
+    "!src/classifier/typesafe/models.ts",
     "skills",
     "hooks",
     "launcher",
-    ".claude-plugin"
+    "!launcher/checksums.json",
+    ".claude-plugin",
+    "scripts/build-plugin.ts",
+    "test/agentic/scenarios"
   ]
 }

@@ -142,8 +142,9 @@ export function configOf(ctx: { paths?: Mm3Paths; env?: Record<string, string | 
 
 /** The subset `selectProvider`/`resolveJevConfig` accept as `deps.fileConfig` — see typesafe/config.ts. Reads
  *  straight off the resolved config; env still wins inside resolveJevConfig regardless of what's passed here. */
-export function classifierFileConfig(config: Mm3Config): { provider?: string; baseURL?: string; model?: string; timeoutMs?: number; retries?: number; backoffMs?: number } {
+export function classifierFileConfig(config: Mm3Config): { provider?: string; baseURL?: string; model?: string; timeoutMs?: number; retries?: number; backoffMs?: number; pricing: Mm3Config['pricing'] } {
   return {
+    pricing: config.pricing,
     ...(config.provider !== undefined ? { provider: config.provider } : {}),
     ...(config.baseURL !== undefined ? { baseURL: config.baseURL } : {}),
     ...(config.model !== undefined ? { model: config.model } : {}),

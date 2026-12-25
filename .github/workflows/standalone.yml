@@ -1,6 +1,6 @@
 # The standalone (one self-contained MM3 file per platform), built in GitHub from the exact source commit and tested on every platform.
 # Six platforms, each on its own native runner (GitHub's free ones for a public repo):
-#   linux-x64 ubuntu-24.04 | linux-arm64 ubuntu-24.04-arm | win-x64 windows-2025 | win-arm64 windows-11-arm | darwin-arm64 macos-14 | darwin-x64 macos-15-intel
+#   linux-x64 ubuntu-24.04 | linux-arm64 ubuntu-24.04-arm | win-x64 windows-2025 | win-arm64 windows-11-arm | darwin-arm64 macos-15 | darwin-x64 macos-15-intel
 # Shape (GitHub's build -> upload-artifact -> test -> download-artifact pattern):
 #   meta       the version (package.json).
 #   build      one matrix leg per file, fail-fast off. scripts/build-binary.ts writes the Node blob and injects it into the target's official Node
@@ -79,7 +79,7 @@ jobs:
           - { key: linux-arm64,  runner: ubuntu-24.04 }      # cross-built: the file is the official arm64 Node plus the blob
           - { key: win-x64,      runner: ubuntu-24.04 }
           - { key: win-arm64,    runner: ubuntu-24.04 }
-          - { key: darwin-arm64, runner: macos-14 }          # Apple silicon, native
+          - { key: darwin-arm64, runner: macos-15 }          # Apple silicon, native
           - { key: darwin-x64,   runner: macos-15-intel }    # Intel, native
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -139,7 +139,7 @@ jobs:
           - { key: linux-arm64,  runner: ubuntu-24.04-arm, ext: '' }
           - { key: win-x64,      runner: windows-2025,     ext: '.exe' }
           - { key: win-arm64,    runner: windows-11-arm,   ext: '.exe', informational: true, deep_informational: true }
-          - { key: darwin-arm64, runner: macos-14,         ext: '',     deep_informational: true }
+          - { key: darwin-arm64, runner: macos-15,         ext: '',     deep_informational: true }
           - { key: darwin-x64,   runner: macos-15-intel,   ext: '',     deep_informational: true }
     env:
       MM3_FILE: built/mm3-${{ needs.meta.outputs.version }}-${{ matrix.key }}${{ matrix.ext }}
@@ -289,7 +289,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { key: darwin-arm64, runner: macos-14 }         # Apple silicon
+          - { key: darwin-arm64, runner: macos-15 }         # Apple silicon
           - { key: darwin-x64,   runner: macos-15-intel }   # Intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

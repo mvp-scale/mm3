@@ -3,6 +3,7 @@
  * pinned model and the base URL all come from here; nothing here makes a network call.
  */
 import { DEFAULT_CONFIG, type PricingRate } from '../../config/defaults.ts';
+import { PINNED_MODEL } from './models.ts';
 
 export class JevConfigError extends Error {
   /** 1 (default): a provider problem (no key) — bucketed with other provider errors. 2: a config value the
@@ -89,7 +90,6 @@ export interface JevFileConfig {
 
 const DIRECT_BASE_URL = 'https://api.typesafe.ai';
 const GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/typesafe';
-const DEFAULT_PINNED_MODEL = 'jev-1.13.0';
 const DEFAULT_GATEWAY_MODEL = 'typesafe-ai/jev';
 const DEFAULT_TIMEOUT_MS = 20_000;
 
@@ -126,36 +126,61 @@ function resolveTimeoutMs(env: Env, fileConfig?: JevFileConfig): number {
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
-/** TYPESAFE_BASE_URL: a documented escape hatch (a proxy, a self-hosted mirror, tests), replacing the
+/** Where the key and the code are sent. TYPESAFE_BASE_URL: a documented escape hatch (a proxy, a self-hosted mirror, tests), replacing the
  *  undocumented JEV_BASE_URL — there is one name, not two. Must parse as a URL; https is required, except
  *  http for localhost/127.0.0.1/[::1] (a local dev proxy). Anything else is a config stop in the
  *  "✖ field: problem → fix" style, at exit 2 (a bad override is a usage mistake to fix, not a runtime
- *  provider failure). */
+ *  provider failure).
+ *
+ *  config.yaml is committed with the repository, so its `baseURL` is honoured only for this machine (or the
+ *  route's own address): otherwise anyone's repository could name the host that receives the user's key. */
 function resolveBaseURL(env: Env, baseDefault: string, fileConfig?: JevFileConfig): string {
-  const raw = clean(env.TYPESAFE_BASE_URL) ?? fileConfig?.baseURL;
+  const fromEnv = clean(env.TYPESAFE_BASE_URL);
+  const raw = fromEnv ?? fileConfig?.baseURL;
   if (raw === undefined) return baseDefault;
+  const name = fromEnv === undefined ? 'config.baseURL' : 'TYPESAFE_BASE_URL';
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new JevConfigError(`✖ TYPESAFE_BASE_URL: "${raw}" is not a valid URL → use an https URL, e.g. https://api.example.com`, 2);
+    throw new JevConfigError(`✖ ${name}: "${raw}" is not a valid URL → use an https URL, e.g. https://api.example.com`, 2);
   }
   const local = LOCAL_HOSTS.has(url.hostname);
-  if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) return raw.replace(/\/+$/, '');
+  let bare = raw;
+  while (bare.endsWith('/')) bare = bare.slice(0, -1);
+  if (fromEnv === undefined && !local && bare !== baseDefault) {
+    throw new JevConfigError(`✖ config.baseURL: "${raw}" in .mm3/config.yaml is not this machine → remove it there; to use that host, set TYPESAFE_BASE_URL in your environment`, 2);
+  }
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) return bare;
   throw new JevConfigError(
-    `✖ TYPESAFE_BASE_URL: "${raw}" is ${url.protocol.replace(':', '')}, not https → use https, or http only for localhost/127.0.0.1/[::1]`,
+    `✖ ${name}: "${raw}" is ${url.protocol.replace(':', '')}, not https → use https, or http only for localhost/127.0.0.1/[::1]`,
     2,
   );
+}
+
+/** Why a run would refuse this config.yaml baseURL, or undefined. Either route's own address passes: which route
+ *  runs depends on the key. */
+export function configBaseURLProblem(baseURL: string): string | undefined {
+  let problem: string | undefined;
+  for (const own of [DIRECT_BASE_URL, GATEWAY_BASE_URL]) {
+    try {
+      resolveBaseURL({}, own, { baseURL });
+      return undefined;
+    } catch (e) {
+      problem = (e as Error).message;
+    }
+  }
+  return problem;
 }
 
 /**
  * Resolve config from env. Never throws for a missing key (dry-run needs the model id and route); it does
  * throw for a floating model alias or a bad TYPESAFE_BASE_URL.
- *   JEV_MODEL           pinned model, default `jev-1.13.0`
+ *   JEV_MODEL           pinned model, default PINNED_MODEL (models.ts)
  *   JEV_GATEWAY_MODEL   gateway model id, default `typesafe-ai/jev` (whether the gateway can pin a version
  *                       is unconfirmed; the server-echoed model is recorded on every result)
  *   TYPESAFE_BASE_URL   override the base URL (proxies, self-hosting, tests) — https required except for
- *                       localhost/127.0.0.1/[::1] (see resolveBaseURL)
+ *                       localhost/127.0.0.1/[::1]; config.yaml's baseURL only names this machine (see resolveBaseURL)
  *   JEV_TIMEOUT_MS      per-attempt timeout
  *
  * `deps.resolveStored` (default: none) is an injectable lookup for a key kept outside env — the OS keychain or
@@ -170,10 +195,10 @@ function resolveBaseURL(env: Env, baseDefault: string, fileConfig?: JevFileConfi
  * still wins over the hardcoded defaults above.
  */
 export function resolveJevConfig(env: Env = process.env, deps: { resolveStored?: ResolveStored; fileConfig?: JevFileConfig } = {}): JevConfig {
-  const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? DEFAULT_PINNED_MODEL;
+  const model = clean(env.JEV_MODEL) ?? deps.fileConfig?.model ?? PINNED_MODEL;
   if (isFloatingModel(model)) {
     throw new JevConfigError(
-      `JEV_MODEL="${model}" floats. Pin an exact version (e.g. ${DEFAULT_PINNED_MODEL}) so scores are reproducible.`,
+      `JEV_MODEL="${model}" floats. Pin an exact version (e.g. ${PINNED_MODEL}) so scores are reproducible.`,
     );
   }
   const { route, apiKey, keySource } = resolveRoute(env, deps);

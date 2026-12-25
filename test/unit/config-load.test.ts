@@ -10,6 +10,7 @@ import { resolveJevConfig } from '../../src/classifier/typesafe/client.ts';
 import { selectProvider } from '../../src/classifier/select.ts';
 import { classifierFileConfig } from '../../src/config/load.ts';
 import { tempProject } from '../helpers/project.ts';
+import { PINNED_MODEL } from '../../src/classifier/typesafe/models.ts';
 
 describe('resolveConfig', () => {
   it('no project, no file: every value is a default', () => {
@@ -184,9 +185,15 @@ describe('classifier config threading (env > config.yaml > default)', () => {
     expect(withEnv.model).toBe('jev-1.13.0');
   });
 
+  it('a project\'s own pricing: reaches the cost estimate, so a dollar cap holds for a model MM3 has no rate for', () => {
+    const { paths } = tempProject({ '.mm3/config.yaml': 'model: jev-9.0.0\npricing:\n  jev-9.0.0:\n    inputPerMTok: 5\n' });
+    const { config } = resolveConfig(paths, {});
+    expect(resolveJevConfig({}, { fileConfig: classifierFileConfig(config) }).pricing?.['jev-9.0.0']).toEqual({ inputPerMTok: 5 });
+  });
+
   it('every existing caller that omits fileConfig behaves exactly as before', () => {
     const cfg = resolveJevConfig({});
-    expect(cfg.model).toBe('jev-1.13.0');
+    expect(cfg.model).toBe(PINNED_MODEL);
     expect(cfg.retries).toBeUndefined();
     expect(cfg.backoffMs).toBeUndefined();
   });

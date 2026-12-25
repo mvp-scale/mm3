@@ -97,8 +97,13 @@ Each rule ends with the claim id a test proves. The table above is the quick ref
 **`where`** is the code MM3 reads: 1 to 5 project paths, each with an optional `:start-end`. The code there is read and redacted. [C-012]
 
 - **Per-file limit:** 20,000 characters, after redaction. Over it, the request stops instead of cutting silently. A whole file (no `:start-end`) gets its own line count and a request for a range. A range that is already that big is asked to narrow further. [C-169]
+- **Real lines:** a `:start-end` range that starts past the end of the file, or holds only blank lines, stops the request before any spend. One that runs past the end is sent as far as the file goes, with a note. [C-293]
+- **Blank files:** a named file that is empty or holds only whitespace stops the same way. A sweep skips it and says so. [C-293] A `replay` of a one-subject run stops the same way for a file that is blank at either side of `compare:`. [C-305]
+- **Redacted, then cut:** the whole file is redacted before a range is cut from it, so a range inside a key block never sends the key body. Line numbers are unchanged. [C-294]
+- **Options too:** a choice option or scale level that redaction would change stops the request and says to rename it, because the ledger can only store the redacted form. [C-295]
+- **Text only:** a picture or another binary file named in `where:` stops the request; a sweep's glob skips it with a note. [C-290]
 - **Total limit:** 60,000 characters across all `where:` entries. Cross it and the request stops the same way, naming the entry that doesn't fit. It is the same silent-cut problem, across entries instead of within one. [C-170]
-- **The one exception:** evidence MM3 itself picked, never a `where:` you typed. Today that is only `drill` continuing flat from one coded sweep item with no further `over:` (its own whole-file, function or call range). That still truncates, with a note, because there is no `where:` for anyone to narrow. [C-171]
+- **The one exception:** evidence MM3 itself picked, never a `where:` you typed. Today that is only `drill` continuing flat from one coded sweep item with no further `over:` (its own whole-file, function or call range). That still truncates, with a note, because there is no `where:` for anyone to narrow. [C-171] A proof on cut code does not pass. [C-303]
 
 **`ask`** holds the questions. `concerns:` has the yes/no categories and `decisions:` has the scale or choice categories. A sweep nests them under each layer: layer → `{concerns:, decisions:}`. [C-013]
 
@@ -193,6 +198,7 @@ None of the `mdl` fields reach the classifier. They only shape what the ledger l
 - The gate passes only when the goal and every category pass. [C-032]
 - In a sweep, an item passes only when its own categories and all of its children pass. [C-032]
 - A sweep's goal answer key includes every asked item's own evidence text (sorted and concatenated), not just the goal text. [C-214]
+- The goal is judged on every resolved item, the ones whose own answers are reused included. When they do not fit one call it is asked on each part, and the lowest answer stands. [C-214]
 - So a code change anywhere in the sweep invalidates a cached goal answer, even though the goal question itself didn't change. [C-214]
 
 **Consensus**
@@ -224,7 +230,9 @@ a sweep:      1 call per layer. state = {goal, items: {"<item id>": <text or red
 - The state is `state = {goal, code: {"<path>": <redacted>}}`. [C-035]
 - The questions are `questions = {goal: noul, "1".."N": noul | score (criteria: levels) | choice (criteria: {option: option})}`. [C-035]
 
-**A sweep** makes one call per layer. [C-036]
+**A sweep** makes one call per layer. [C-036] When a layer's code passes the total evidence limit, the layer is split into more calls, so every item asked about is really sent; an item over the per-item limit is cut, and a note names it. [C-289]
+
+**Cut code never passes.** When any code sent was cut to a limit, in a sweep, a sweep replay, a replay (which reads whole files) or a drill proof, a gate that would be `pass` is `unsure`: the cut item, the goal and the run. A `fail` stays `fail`. `next:` says part of the code was not read and to raise `evidence.perItemChars` (or `totalChars`) or name a line range. [C-303] The answer about a cut item, and the goal over it, is reused only under the same `perItemChars`; uncut items are reused as before. [C-304]
 
 - The state is `state = {goal, items: {"<item id>": <text or redacted code>}}`. [C-036]
 - The questions are `questions = {"<item id>#<n>": {type, instructions: {item, question}}}`. [C-036]
@@ -241,6 +249,7 @@ a sweep:      1 call per layer. state = {goal, items: {"<item id>": <text or red
 | `4: Does it log: an email?` | a parse error | `✖ question 4 has ": " → put it in quotes` |
 | `4: Is it # really safe?` | `Is it` (the rest is a comment) | `✖ question 4 doesn't end in "?" → put it in quotes` |
 | a category or scale on one line in `{ }` whose question has a `?` | a parse error | `✖ use the indented form` |
+| `goal: Fix issue #12` | `Fix issue` (the rest is a comment) | `✖ mak.goal: " #" starts a comment, so the goal is cut short → put the whole value in "quotes"` |
 | `4: no` | `false` | `✖ question 4 is not a question → write it as text` |
 | `pass: no` / `pass: yes` | `false` / `true` in older parsers | accepted: false = no, true = yes |
 
@@ -249,6 +258,8 @@ a sweep:      1 call per layer. state = {goal, items: {"<item id>": <text or red
 - `4: Does it log: an email?` is a YAML parse error. It is sent back as `✖ question 4 has ": " → put it in quotes`. [C-038]
 - `4: Is it # really safe?` reads as `Is it`, because the rest becomes a comment. It is sent back as `✖ question 4 doesn't end in "?" → put it in quotes`. [C-039]
 - A category or scale written on one line in `{ }` whose question has a `?` is a parse error. It is sent back as `✖ ... → use the indented form`. [C-040]
+- An unquoted `goal:` with a ` #` in it would be cut there, so it stops with `✖ mak.goal: " #" starts a comment, so the goal is cut short → put the whole value in "quotes"`. A comment set off by two or more spaces and then `# `, or one that starts `# required` or `# optional` (as the templates write them), is still a comment. [C-298]
+- It is judged on the parsed YAML, so a goal that wraps over lines, starts on the next line or has a quoted key is checked too. Items under `over:` get the same check: `✖ mak.over.<layer>: " #" starts a comment, so an item is cut short → put it in "quotes"`. [C-298]
 - `4: no` is read as the plain text `no`, not a question. The parser is the YAML 1.2 core schema, where `no`/`yes` stay text rather than becoming booleans. It is sent back as `✖ question 4 is not a question → write it as text`. [C-041]
 - An unquoted `true`/`false`/`on`/`off` gets the same message as `4: no`. [C-041]
 - `pass: no` / `pass: yes` written as `false` / `true` (an older parser's booleans) is accepted. False means no, true means yes. [C-042]
@@ -313,6 +324,7 @@ notes: [budget …, validation notes …]
 - That is a filled-in drill template, never a bare `mm3 drill`. Drill always needs a request body to fill in. [C-045]
 - **Only the goal missed:** every category (or item) passes, so there is nothing to drill into. `next:` says the goal missed though every part passed. [C-046]
 - **Sweep, every item skipped:** all items were skipped past the depth cap. `next:` says so instead of naming one. [C-046]
+- **Sweep, some items skipped:** a note says `N of M items skipped (over the cap of K)`, and when nothing that was checked failed, `next:` says the skipped items were not checked instead of saying every part passed. [C-046]
 
 **`notes:`**
 
@@ -346,7 +358,7 @@ notes: [budget …, validation notes …]
 **Estimated cost on TypeSafe's direct route**
 
 - The direct route reports no cost of its own. [C-132]
-- A run whose answering model has a published rate is charged an estimate from its input tokens, instead of showing $0.00. Today the only such model is `jev-1.13.0`, at $42 per billion input tokens. Output tokens are free. [C-132]
+- A run whose answering model has a published rate is charged an estimate from its input tokens, instead of showing $0.00. Every Jev version MM3 lists (`src/classifier/typesafe/models.ts`) has one: $42 per billion input tokens for 1.13, 1.14 and 1.16. Output tokens are free. [C-132]
 - `notes:` then says `cost estimated from tokens (no live pricing reported)`. So it is never mistaken for a figure TypeSafe itself reported. [C-132]
 - A model with no published rate keeps its cost unreported, never guessed at. [C-132]
 - A cost the gateway route did report always wins over the estimate. [C-132]
@@ -664,6 +676,8 @@ notes: ["2 states · budget: $4.96 left of $5.00 · 495 of 500 runs left"]
 ### Git and reuse
 
 - **Nested repos:** `replay` reads git in the repo that actually contains each compared file. It uses that file's own nearest `git rev-parse --show-toplevel`, not only the MM3 project root. So a file whose own repo is nested one level down (a monorepo package, a vendored project) is no longer invisible to it. [C-147]
+- **Every file, or a stop:** file names are listed exactly, non-ASCII names included, however long the list. A ref git cannot list stops the request; it is never treated as holding no files. [C-296]
+- **Inside the project:** a path that leads out of the project through a symlink is not read, at a ref or in the working tree. [C-297]
 - **Reuse is named:** like `class`, `replay` names which prior runs its answers came from (`reused: [ids]`) when anything was reused. [C-152]
 - **Dry run:** `--dry-run` predicts that reuse the same way `class`'s does. [C-152]
 
@@ -705,6 +719,7 @@ notes: ["reused: MM3-0042 (0d, 1 commit), 2 refs · 2 calls · 11 questions · b
 - **Left out:** an item that never changed and was already passing says nothing new. It is left out, the same way scan's own `failing:` only lists what needs attention. [C-217]
 - **`regressed`:** it is `<item id>#<question number>`, not a bare number. Several items can share the same question numbers, so the item id says which one actually regressed. [C-217]
 - **The gate:** a non-empty `regressed` fails the gate and wins `next:`'s own "which item is to blame?" search, exactly as it does for a one-subject parent. [C-217]
+- **Gone items:** an item judged at `before` and not found at `after` makes a passing gate `unsure`; a note names it and `next:` does not say the fix held. When nothing at all is left to judge at `after`, the replay stops before any call. [C-301]
 - **Concern names:** `expect:`, `expected:` and `unexpected:` name concern-section category names, the same as a one-subject parent. [C-217]
 - **Graded in aggregate:** they are graded across every item that has that category, because a sweep's own layers can repeat the same category at several depths. [C-217]
 - **`fixed`:** a concern counts as `fixed` only when every one of its not-passing-before occurrences is passing after. A partial fix anywhere still reads as `still`. [C-217]
@@ -778,8 +793,12 @@ notes: ["1 call (the function layer; files are read, not asked) · budget: $4.96
 
 ### What scan reads
 
-- **Named functions at any depth:** `function: each` (and, downstream, `call: each`) finds a named function or method at any nesting depth. Examples are a route handler registered from inside a setup function, or a helper closed over by an IIFE. It does not look only at top-level declarations. [C-141]
-- **Anonymous functions:** an anonymous function or arrow passed inline with no name of its own is still not its own unit. [C-141]
+- **Named functions at any depth:** `function: each` (and, downstream, `call: each`) finds a named function or method at any nesting depth, such as a route handler registered from inside a setup function. It does not look only at top-level declarations. [C-141]
+- **Anonymous functions:** an anonymous function or arrow is not its own unit. Inside another unit it is sent with it. [C-141]
+- **Never cut silently:** functions are split for TypeScript and JavaScript only. A file in another language, or one that cannot be split cleanly, is one item holding the whole file, and a note says `sent whole` with the reason. [C-141]
+- **Nothing left out:** when any function in a TypeScript or JavaScript file lies outside every unit (an inline handler, an object method, a class expression, a wrapped component, an IIFE), or where one ends cannot be told, the whole file is sent with that note. [C-141]
+- **Nothing to ask:** a pattern that matches no files, or an `each` that finds no items, stops with `✖ mak.over.<layer>: ...` before any call. [C-301]
+- **A cut item** is named in the notes on every run, its answer reused or not. [C-289]
 - **Only what `over:` names:** a scan only ever reads what `over:` names. [C-146]
 - **Missed entrypoints:** a scan adds a note, never a stop, naming any common entrypoint or config file that exists in the project but sits outside every `over:` pattern. [C-146]
 - **Which files:** `server.js`, `app.js`, `index.js`, `main.js` and `config/**`. Never `.env*`, which would invite sending secrets to the classifier. [C-146]
@@ -868,6 +887,7 @@ notes: ["1 call · budget: $4.96 left of $5.00 · 495 of 500 runs left"]
 ### What `from` means
 
 - **On a sweep parent** (scan, loop or an earlier sweep drill): `from:` names an item. [C-076]
+- **After an edit:** a function or call item is found again by the code that was judged, not its old line numbers. A name nothing else shares is enough when that code has changed. If it is gone, or its name repeats and no code matches, the drill stops and says so. [C-302]
 - **Then `over:` is needed.** `drill` needs `over:` for the next layer down under that item. [C-076]
 - **The response** is shaped like scan's, worst first. [C-076]
 - **On a one-subject parent** (class, replay or an earlier one-subject drill): `from:` names a category instead. [C-077]
@@ -1083,6 +1103,8 @@ notes: ["2 calls · 43 questions · budget: $4.96 left of $5.00 · 495 of 500 ru
 
 - Rolls up telemetry by day, verb, model and source: calls, tokens, cost, and the amount saved by reuse. [C-222]
 - **Window:** its own default is the last 30 days, unless the graph tier is asked otherwise. [C-222]
+- **Totals:** they cover every run in the window, with no row cap on what is counted, and paid calls that failed appear as `(failed)` rows. [C-222]
+- **Every paid line:** a failed paid call whose cost the provider never said is counted, with `+ N of unknown cost`. Two run lines that share one id (an older, damaged ledger) both count, here and in the budget. [C-222]
 - **Old ledgers:** a run with no recorded `telemetry` at all (a pre-plan-2c-B2 ledger line) still shows up. [C-222]
 - It is taken from its own aggregate `calls`/`costUsd`/`adapter`/`model`, and marked `(none)` in place of a real source. [C-222]
 - An old ledger's calls and cost are never silently dropped from this view. [C-222]
@@ -1094,7 +1116,7 @@ notes: ["2 calls · 43 questions · budget: $4.96 left of $5.00 · 495 of 500 ru
 
 **`mm3 report fields`**
 
-- Lists every `mdl.extras` key that no run's project has declared yet. That means it is not a base mdl field, and not already in `config.mdl`. [C-223]
+- Lists every `mdl` key that is not a built-in field (or an alias of one) and not already in `config.mdl`. [C-223]
 - For each key it shows its sample values and a suggested type. [C-223]
   - `closed`: at most 8 distinct values across at least 5 runs. [C-223]
   - `pattern`: every value matches one fixed regex shape. [C-223]
@@ -1358,7 +1380,7 @@ It has its own shape and its own rule.
 - An eighth feature job, `F8-finds-mm3-unprompted`, asks a plain shipping question without naming MM3 and passes only when the agent still gets a recorded verdict and cites its run id, so a gap in what the plugin tells an agent at startup shows as a failure. It is proven passable by an ideal run, like the other feature jobs. [C-271]
 - An agent in an agentic run has MM3 and nothing else. The run switches the logged-in account's claude.ai connectors (mail, drive, calendar, docs and the rest) off with `ENABLE_CLAUDEAI_MCP_SERVERS=false`, and a run whose server list shows anything besides the plugin under test is recorded as not a result, with the servers named. The scratch request folders an agent leaves in the temp folder (`mm3-req*`) are cleared before each trial, because a leftover file made the next agent's Write fail. Before this, a plugin run loaded those connectors some of the time and not others, so one trial's tools and startup instructions differed from the next. [C-273]
 - Scoring counts an accepted `--dry-run` as free validation and not as an attempt: the request was fine, it only made no verdict. A rejected dry run still counts, so a promise of "a verdict within N requests" is not failed by an agent that checked its request first, as MM3's own cards advise. [C-274]
-- A formal release is one number going up, `x.y.z`, on nightly and on main, with no date, commit or label (those belong to features); the release refuses a version with anything attached, on `release.json`, on npm's nightly tag and on `latest`, and names it. It is two commands, `npm run release -- nightly` and `npm run release -- main`, defined by `release.json` (version, title, the paths main keeps, the paths a ceremony tests; it holds no PR list). Each prints its pipeline first, every step marked done, will do, or not done yet and labelled with what it costs (free, or the ceremony's Claude subscription quota sized from the last run with $0 in TypeSafe, since the sample provider answers), plus one COST line before the prompt, with the command that does a missing one, asks once, runs only what is not done, and stops at the first problem. `nightly` takes everything merged since the last nightly release, finds every open, non-draft PR into nightly and merges the green ones itself, oldest first and only if their `package.json`, CHANGELOG heading and README badge name the release version, and publishes exactly that version to npm's `nightly` tag. npm takes a version once, so a version already on npm from another commit is a step that says to bump it, and there is no scheduled daily build, no GitHub Release and no tag for a nightly. It then reads the branch version, npm's nightly tag, the commit npm recorded for it and CI back, says "RELEASED to nightly" only when all hold, and the formal ceremony on that release is its last step unless a passed ceremony still stands: one that ran on the same x.y.z (before or after the plain number was cut) whose tested paths (the code and the text agents read, listed in `release.json`) are unchanged between the commit it ran on and the head being released, so a version number, docs, scripts or workflow change never repeats it. A ceremony that did not pass on that same code is not re-run either, and its evidence is printed. `main` refuses unless the ledger chain is intact, nightly holds that version and is green, trials ran on the current guidance, a formal ceremony on that version passed (or its id is accepted in `release.json`), the tested paths are unchanged since the ceremony, and the README and CHANGELOG have no link main would not have; it says "nothing new" and stops when main already holds that version on npm `latest` with its release. Otherwise it builds one commit from nightly holding only the "include" paths (the changelog heading becomes `## vX.Y.Z, <date>`), pushes `release/vX.Y.Z` and opens a PR into main for the owner to squash-merge; on the next run it promotes the same package to npm `latest` (`npm dist-tag add`), creates the one GitHub Release and tag `vX.Y.Z` on main's commit, reads npm, the tag and main back, and writes a `REL-####` receipt. Main holds no tests: only nightly runs CI. [C-277]
+- A formal release is one number going up, `x.y.z`, on nightly and on main, with no date, commit or label (those belong to features); the release refuses a version with anything attached, on `release.json`, on npm's nightly tag and on `latest`, and names it. It is two commands, `npm run release -- nightly` and `npm run release -- main`, defined by `release.json` (version, title, the paths main keeps, the paths a ceremony tests; it holds no PR list). Each prints its pipeline first, every step marked done, will do, or not done yet and labelled with what it costs (free, or the ceremony's Claude subscription quota sized from the last run with $0 in TypeSafe, since the sample provider answers), plus one COST line before the prompt, with the command that does a missing one, asks once, runs only what is not done, and stops at the first problem. `nightly` takes everything merged since the last nightly release, finds every open, non-draft PR into nightly and merges the green ones itself, oldest first and only if their `package.json`, CHANGELOG heading and README badge name the release version, and publishes exactly that version to npm's `nightly` tag. npm takes a version once, so a version already on npm from another commit is a step that says to bump it, and there is no scheduled daily build, no GitHub Release and no tag for a nightly. It then reads the branch version, npm's nightly tag, the commit npm recorded for it and CI back, says "RELEASED to nightly" only when all hold, and the formal ceremony on that release is its last step unless a passed ceremony still stands: one, under any version number, whose tested paths (the code and the text agents read, listed in `release.json`) are unchanged between the commit it ran on and the head being released, so a version number, docs, scripts or workflow change never repeats it. A ceremony that did not pass on that same code is not re-run either, and its evidence is printed. `main` refuses unless the ledger chain is intact, nightly holds that version and is green, trials ran on the current guidance, a formal ceremony passed on that version, or on an earlier one whose tested code is unchanged (or its id is accepted in `release.json`), the tested paths are unchanged since the ceremony, and the README and CHANGELOG have no link main would not have; it says "nothing new" and stops when main already holds that version on npm `latest` with its release. Otherwise it builds one commit from nightly holding only the "include" paths (the changelog heading becomes `## vX.Y.Z, <date>`), pushes `release/vX.Y.Z` and opens a PR into main for the owner to squash-merge; on the next run it promotes the same package to npm `latest` (`npm dist-tag add`), creates the one GitHub Release and tag `vX.Y.Z` on main's commit, reads npm, the tag and main back, and writes a `REL-####` receipt. Main holds no tests: only nightly runs CI. [C-277]
 - When a ceremony ran on the build, every nightly run prints its decision as evidence under STATUS, built only from what the ledger holds: the score (gate jobs passing, trials passing, first-request rate against its target); for each blocking job, which checkpoints failed in how many trials, what each means, which held, whether it reads as an isolated check (the agents finished the task and one observation failed) or as agents not finishing, the engine's suggested fix and the command to read a trial; what changed since the last passing ceremony (Claude Code version, the text agents read, the definition of success, node); the impact (what breaks, what holds), the blast radius (blocking jobs of all gate jobs, with the non-gating model apart), what is accepted for now, and the two ways forward (re-run only those jobs with `--only … --carry`, or list the ceremony's id under `accept` in `release.json`). [C-278]
 - A helper's run id counts as reported when the stream carries the helper's own report and cites it, or, when the stream gives only a short summary of a finished helper (Claude Code 2.1.292 and later), when the helper got a verdict and the lead's answer carries that id. A ceremony on 2.1.292 failed six correct delegation runs on the older rule alone. [C-279]
 - Every recorded agent run keeps the agent's own words just before each call (its reason for the step), and the run report prints them under the call plus one `decision path` line (cards read, each stop and what it said, an accepted dry run, an edit, the verdict), so a failure can be read as the sequence of choices that led to it and not only as a miss. [C-275]
@@ -1394,6 +1416,8 @@ The Claude Code skill's own "Run this first" guidance sends a cold agent to `mm3
 - Different items may have different child layers. [C-087]
 
 ### What the ledger records
+
+- **Run ids:** a new run takes the highest existing number plus one, so an id is never given twice, even after a damaged line is removed or the last line has no newline. [C-299]
 
 **On every run:**
 
@@ -1530,6 +1554,7 @@ The Claude Code skill's own "Run this first" guidance sends a cold agent to `mm3
 **`mm3 config --load [file]`, and the file as the config:**
 
 - `mm3 config --load` checks `.mm3/config.yaml` with the same validation `mm3 config` and `mm3 doctor` use. If it is clean, it appends a receipt to the ledger (a `config` record: when, the sha256 of the file, the settings it held, and what changed since the previous receipt) and prints `✔ valid · loaded · N changed from the defaults` for the first load, or `… N changed since the last load` after that, then one line per change such as `depth.class: [3, 6, 9] → [15, 30, 45]`. A setting taken out of the file shows as going back to its default. An override equal to its default changes nothing and is not counted. Giving `--load` and `--write` together is a usage stop that says what to run. [C-242]
+- A `baseURL` that a run would refuse is not loaded: the load stops with `✖ config.baseURL: ...` and records nothing. Your own key is redacted from what a load records. [C-242] [C-097]
 - A file with any problem prints every `✖ config.<path>: problem → fix`, exits 2, and records nothing. [C-243]
 - `mm3 config --load <file>` checks that file first and only then copies it, byte for byte, to `.mm3/config.yaml` and loads it. A file that does not check out replaces nothing. Loading never rewrites your own `config.yaml`, so its comments stay. [C-244]
 - `.mm3/config.yaml` is the config, and every request reads it itself: there is no loaded copy and no other file. An edit applies at once, loaded or not; deleting the file returns to the defaults at once. A load only checks the file and records it. MM3's own writes to the file (`report fields --accept`, the legacy-budget migration) keep your comments. [C-245]
@@ -1569,6 +1594,8 @@ The Claude Code skill's own "Run this first" guidance sends a cold agent to `mm3
 - `https` is required. The one exception is `http` for `localhost`, `127.0.0.1` or `[::1]`. [C-094]
 - Anything else is a stop, `✖ TYPESAFE_BASE_URL: ... → ...`, at exit 2. [C-094]
 
+**`baseURL` in `.mm3/config.yaml`** is honoured only for `localhost`, `127.0.0.1`, `[::1]` or the route's own default address, so a committed project file cannot choose where your key and code go. Any other host is a stop, `✖ config.baseURL: ... → ...`, at exit 2. `TYPESAFE_BASE_URL` in your environment overrides the file. [C-291]
+
 **Retries:**
 
 - The TypeSafe client retries a 429, a 529, or another retryable status or timeout up to 2 more times. That is 3 attempts total. [C-096]
@@ -1596,7 +1623,7 @@ The key's source (`env`, `keychain` or `file`) is carried alongside it. [C-097]
 **The key never leaks:**
 
 - The resolved value never appears in any output, error, ledger line or note. [C-097]
-- The redaction list (`ledger/redact.ts`) also scrubs it as a literal, on top of its own secret-shaped patterns. [C-097]
+- The redaction list (`ledger/redact.ts`) also scrubs it as a literal, on top of its own secret-shaped patterns. This holds for every command that records a run, `view` and the sample provider included, so a key pasted into a goal is never stored. [C-097]
 
 **A stored key is honored everywhere:**
 
@@ -1605,6 +1632,8 @@ The key's source (`env`, `keychain` or `file`) is carried alongside it. [C-097]
 - The lookup travels through one shared `VerbContext` or `ViewContext` field (`resolveStored`). It reaches every verb's own `providerIdentity` call. That call gives the route and adapter shown in `--dry-run`'s `plan:` and recorded on the ledger run. [C-203]
 - So a key found only in the keychain or `~/.config/mm3/env`, with no env var set, is never silently treated as "no key". It is never answered by the fake provider while `doctor` reports `key: yes`. [C-203]
 - An env var still wins over a stored key, unchanged. [C-203]
+
+**Secret shapes** that are redacted before anything is sent or stored include private key blocks; `sk-`, `sk_live_`/`rk_live_`, GitHub (`ghp_`, `github_pat_`), GitLab (`glpat-`), Slack (`xox…`, `xapp-`), AWS (`AKIA`, `ASIA`), Google (`AIza`) and gateway (`vck_`) keys; JWTs; `Basic` and `Bearer` authorization values; and values assigned to names such as `api_key`, `token`, `password`, `*_PASS` or `PRIVATE_KEY`, typed assignments and quoted passwords with spaces included. A shape not listed here can still get through. [C-300]
 
 **The secret-shaped-key redaction pattern** is `KEY_VALUE` in `ledger/redact.ts`. [C-200]
 
@@ -1664,7 +1693,7 @@ The key's source (`env`, `keychain` or `file`) is carried alongside it. [C-097]
 - Using MM3 is always scoped to a project, so this is the answer that actually matters day to day. [C-102]
 - It is true for a project-scope install. This is checked from wherever this process runs, which is how Claude Code's own project scope is itself resolved. [C-102]
 - It is true for a user-scope install, because that covers every project, this one included. [C-102]
-- It is true, best-effort, for a local-scope install too. `claude plugin list --json` carries no per-entry project path to check against. So local scope is treated the same permissive way as project scope, rather than guessed at further. [C-102]
+- A `project` or `local` scope install counts only for the project it was installed in (`claude plugin list --json` names it as `projectPath`), so another project's install does not count here. [C-292]
 
 **The `agents:` line:**
 

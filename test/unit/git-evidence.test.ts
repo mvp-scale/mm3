@@ -46,7 +46,7 @@ describe('readGitEvidence: an option-shaped ref never reaches git', () => {
     gitInit(nested); // the MM3 root itself is never a git repo here — old code had nothing to fall back to
     const ref = gitCommit(nested, 'nested commit');
     const r = readGitEvidence(root, ref, 'before', ['nested/src/a.ts']);
-    expect(r).toEqual({ ok: true, files: { 'nested/src/a.ts': 'export const x = 1;\n' }, notes: ['reading whole files: line ranges may not match the parent run'] });
+    expect(r).toEqual({ ok: true, files: { 'nested/src/a.ts': 'export const x = 1;\n' }, notes: ['reading whole files: line ranges may not match the parent run'], cut: false });
   });
 });
 

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { providerIdentity } from '../classifier/select.ts';
 import { isRehearsal } from '../classifier/port.ts';
 import type { ResolveStored } from '../classifier/typesafe/client.ts';
-import { configOf, type ResolvedConfig } from '../config/load.ts';
+import { classifierFileConfig, configOf, type ResolvedConfig } from '../config/load.ts';
 import { m, type Value } from '../contract/emit.ts';
 import { fillBlanks } from '../contract/layers.ts';
 import { answerKey, goalQuestion, subjectEvidence, subjectQuestions } from '../contract/translate.ts';
@@ -446,7 +446,7 @@ function runRequestMode(text: string, ctx: ViewContext): VerbResult {
     const questions = [goalQuestion(request.mak.goal), ...subjectQuestions(request.mak.categories)];
     const evidenceStr = subjectEvidence(evidence.evidence.files);
     const keys = questions.map((q) => answerKey(evidenceStr, q));
-    const who = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+    const who = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(cfg) }); // a pinned `model:` looks up that model's answers
     // an answer older than reuse.maxAgeDays/maxCommits is treated as a miss, not reused.
     const reuseLimits = cfg.reuse;
     reuse = exactReuse(ctx.paths, who, keys, { reuse: reuseLimits });

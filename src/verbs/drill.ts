@@ -13,24 +13,24 @@
  */
 import { providerIdentity } from '../classifier/select.ts';
 import type { Mm3Config } from '../config/defaults.ts';
-import { configOf } from '../config/load.ts';
+import { classifierFileConfig, configOf } from '../config/load.ts';
 import { m, type Value } from '../contract/emit.ts';
-import { goalGate, gradeItems, gradeSubject, sweepGate, worstFirst } from '../contract/grade.ts';
+import { gradeSubject, worstFirst } from '../contract/grade.ts';
 import { firstStringLayer, type Item } from '../contract/layers.ts';
-import { answerKey, goalQuestion, subjectEvidence, subjectQuestions } from '../contract/translate.ts';
+import { answerKey, goalQuestion, itemQuestions, subjectEvidence, subjectQuestions, sweepKey } from '../contract/translate.ts';
 import type { Answer, Category, Request } from '../contract/types.ts';
 import { effectiveMdlFields } from '../contract/mdl-fields.ts';
 import { readCodeEvidence, type ReadCodeEvidenceOptions } from '../evidence/code.ts';
 import { currentCommitSha } from '../evidence/git.ts';
-import { createCodeResolver, readUnit } from '../evidence/units.ts';
-import { findRun, isContractRun, type ItemRecord, type NewContractRun, type TelemetryEntry } from '../ledger/log.ts';
+import { createCodeResolver, readUnit, type Judged } from '../evidence/units.ts';
+import { findRun, isContractRun, type ContractRun, type ItemRecord, type NewContractRun, type TelemetryEntry } from '../ledger/log.ts';
 import { redact } from '../ledger/redact.ts';
 import { cacheTelemetry, lookupAnswers, reusedAgeNotes, type ReuseLimits } from '../ledger/reuse.ts';
 import { clip } from '../util/text.ts';
 import { actorOf, askAll, createdNote, preflight, record, recordFree, splitReuse, type PlannedCall } from './pay.ts';
 import { contractLimits, loadRequest, stopText } from './request.ts';
-import { commonNotes, consensusAndEscalate, COST_ESTIMATED_NOTE, dryRunText, probeWarnings, reusedIds, respondText, subjectMak, sweepEntry, sweepNext, mdlRecorded } from './respond.ts';
-import { itemRecords, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep, sweepDryRun } from './sweep.ts';
+import { commonNotes, consensusAndEscalate, COST_ESTIMATED_NOTE, dryRunText, probeWarnings, reusedIds, respondText, cutNext, subjectMak, sweepEntry, sweepNext, mdlRecorded } from './respond.ts';
+import { gradeSweep, itemRecords, nothingToAsk, planNeedsBudget, plannedCallCount, planSweep, recordSweep, runSweep, sweepDryRun } from './sweep.ts';
 import type { VerbContext, VerbResult } from './types.ts';
 
 /** A sweep parent's fail/unsure next: fix the worst item, then re-run this drill — cheap, since sweep.ts
@@ -44,6 +44,42 @@ const REDRILL_NEXT = 'fix it, then run this drill again (unchanged items are reu
 const WHERE_CAP = 50;
 function whereFromItems(items: readonly { unit?: { path: string } }[]): string[] {
   return [...new Set(items.flatMap((i) => (i.unit ? [i.unit.path] : [])))].sort().slice(0, WHERE_CAP);
+}
+
+/** The function a stored call sits in: the item id's second to last name. */
+const enclosingOf = (itemId: string): string | undefined => itemId.split('/').at(-2);
+
+/** What `run` knows of an item it listed, so the item can be found again in code that has changed: its own
+ *  questions' stored answer keys say which text was judged. */
+function judgedIn(run: ContractRun, itemId: string): Judged {
+  const item = run.items![itemId]!;
+  const categories = run.ask.layers.find((l) => l.name === item.layer)?.categories ?? [];
+  const asked = itemQuestions({ id: itemId, fill: item.fill } as Item, categories).filter((q) => run.keys[q.id] !== undefined);
+  const plain = (id: string): string => id.replace(/~\d+(?=\/|$)/gu, '');
+  return {
+    repeated: plain(itemId) !== itemId || Object.keys(run.items!).some((id) => id !== itemId && plain(id) === itemId),
+    // (answerKey: the key a sweep used before 0.1.6)
+    ...(asked.length ? { same: (text: string) => asked.some((q) => [sweepKey(text, q), answerKey(text, q)].includes(run.keys[q.id]!.split('~')[0]!)) } : {}),
+  };
+}
+
+const changedStop = (parentId: string, error: string): VerbResult => ({ exit: 2, text: stopText([`✖ mak.from: the code has changed since ${parentId} (${error}) → run scan again`], 'drill') });
+
+/** A parent that is itself a proof of one sweep item (or a drill further down from one) carries that item's line
+ *  range in `where:`; the lines may have moved, so the item is found again. Anything else keeps its own `where:`. */
+function currentWhere(paths: VerbContext['paths'], parent: ContractRun): { ok: true; where: readonly string[] } | { ok: false; error: string } {
+  for (let run = parent; run.verb === 'drill' && run.items === null && run.from && run.parent; ) {
+    const up = findRun(paths, run.parent);
+    if (!up || !isContractRun(up)) break;
+    if (up.items !== null) {
+      const unit = up.items[run.from]?.unit;
+      if (!unit || !parent.where[0]?.startsWith(`${unit.path}:`)) break;
+      const read = readUnit(paths.root, unit, enclosingOf(run.from), judgedIn(up, run.from));
+      return read.ok ? { ok: true, where: [`${read.unit.path}:${read.unit.lines}`] } : read;
+    }
+    run = up;
+  }
+  return { ok: true, where: parent.where };
 }
 
 /**
@@ -68,7 +104,7 @@ async function runOneSubjectProof(
   const evidence = readCodeEvidence(ctx.paths.root, where, { ...evidenceOpts, limits: { perFileChars: settings.evidence.perItemChars, totalChars: settings.evidence.totalChars } });
   if (!evidence.ok) return { exit: 2, text: stopText(evidence.errors, 'drill') };
 
-  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+  const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
   const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
   const evidenceStr = subjectEvidence(evidence.evidence.files);
   const questions = [goalQuestion(request.mak.goal), ...subjectQuestions(request.mak.categories)];
@@ -117,7 +153,7 @@ async function runOneSubjectProof(
   for (const [q, k] of keyed) keys[q.id] = k;
 
   const { consensus, escalate } = consensusAndEscalate(request.mak.categories, answers, request.mak.depth, loaded.notes, settings.lens);
-  const subject = gradeSubject(request.mak.categories, answers);
+  const subject = gradeSubject(request.mak.categories, answers, '', !!evidence.evidence.cut);
 
   const oneSubjectNext = (gate: 'pass' | 'fail' | 'unsure', id: string): string =>
     gate === 'pass' ? 'act on it' : `fix it, then mm3 replay --parent ${replayParent(id)} --compare <before>..<after>`;
@@ -134,7 +170,7 @@ async function runOneSubjectProof(
         ...(reusedRunIds.length ? [['reused', reusedRunIds] as [string, Value]] : []),
       ]),
       mdlRecorded(request.mdl),
-      oneSubjectNext(subject.gate, id),
+      cutNext(!!evidence.evidence.cut, subject.gate, oneSubjectNext(subject.gate, id)),
       commonNotes(
         [...loaded.notes, ...evidence.evidence.notes, ...reusedAges, ...(pre.value.created ? [createdNote(pre.value.state)] : []), ...(costEstimated ? [COST_ESTIMATED_NOTE] : [])],
         budget,
@@ -224,19 +260,23 @@ export async function runDrill(text: string, ctx: VerbContext): Promise<VerbResu
       }
       // C-171: this range is the item's own whole-file/function/call span, chosen by scan/loop's own resolver,
       // never typed by a user — an oversized one still gets truncated with a note, not stopped.
-      return runOneSubjectProof(ctx, loaded, request, [`${itemRec.unit.path}:${itemRec.unit.lines}`], (id) => id, cfg.reuse, cfg, { stopOnOversize: false });
+      const now = readUnit(ctx.paths.root, itemRec.unit, enclosingOf(request.mak.from!), judgedIn(parent, request.mak.from!));
+      if (!now.ok) return changedStop(parent.id, now.error);
+      return runOneSubjectProof(ctx, loaded, request, [`${now.unit.path}:${now.unit.lines}`], (id) => id, cfg.reuse, cfg, { stopOnOversize: false });
     }
 
     const from = request.mak.from!;
     const name = from.includes('/') ? from.slice(from.lastIndexOf('/') + 1) : from;
     const parentId = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : null;
     let itemText = name; // an idea item's text is its own name (layers.ts), unless it's code (a unit)
-    if (itemRec.unit) {
-      const read = readUnit(ctx.paths.root, itemRec.unit);
-      if (!read.ok) return { exit: 2, text: stopText([`✖ mak.from: the code has changed since ${parent.id} (${read.error}) → run scan again`], 'drill') };
+    let unit = itemRec.unit;
+    if (unit) {
+      const read = readUnit(ctx.paths.root, unit, enclosingOf(from), judgedIn(parent, from));
+      if (!read.ok) return changedStop(parent.id, read.error);
       itemText = read.text;
+      unit = read.unit;
     }
-    const root: Item = { id: from, layer: itemRec.layer, name, parent: parentId, fill: itemRec.fill, text: itemText, ...(itemRec.unit ? { unit: itemRec.unit } : {}) };
+    const root: Item = { id: from, layer: itemRec.layer, name, parent: parentId, fill: itemRec.fill, text: itemText, ...(unit ? { unit } : {}) };
 
     // An idea item (from loop, or an earlier idea drill) has no unit — nothing for createCodeResolver to
     // dispatch on (units.ts's `parent.unit!.kind` would throw). It also has no code to split with "each": the
@@ -257,7 +297,7 @@ export async function runDrill(text: string, ctx: VerbContext): Promise<VerbResu
 
     const notes: string[] = [];
     const who = { adapter: ctx.provider.adapter, model: ctx.provider.model };
-    const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored });
+    const identity = providerIdentity(ctx.env, { resolveStored: ctx.resolveStored, fileConfig: classifierFileConfig(configOf(ctx).config) });
     const plan = planSweep(
       request,
       who,
@@ -266,6 +306,9 @@ export async function runDrill(text: string, ctx: VerbContext): Promise<VerbResu
       itemRec.unit ? { resolve: createCodeResolver(ctx.paths.root, notes, cfg.evidence.maxFiles), root } : { root },
       { sweep: cfg.sweep, reuse: cfg.reuse, evidence: cfg.evidence },
     );
+
+    const nothing = nothingToAsk(request, plan, notes);
+    if (nothing) return { exit: 2, text: stopText([nothing], 'drill') };
 
     if (ctx.dryRun) return sweepDryRun(plan, identity, probeWarnings(request.mak));
 
@@ -278,11 +321,9 @@ export async function runDrill(text: string, ctx: VerbContext): Promise<VerbResu
     const { answers, costUsd, costEstimated, telemetry, statusOf } = swept.value;
 
     const categoriesOf = (layer: string): readonly Category[] => request.mak.layers.find((l) => l.name === layer)?.categories ?? [];
-    const grades = gradeItems(plan.items, categoriesOf, statusOf, answers);
+    const { grades, goal: goalGrade, gate } = gradeSweep(plan, categoriesOf, statusOf, answers);
 
     const goalAnswer = answers['goal'] as { kind: 'yesno'; p: number };
-    const goalGrade = goalGate(goalAnswer.p);
-    const gate = sweepGate(goalGrade, grades);
 
     const graded = [...grades.values()].filter((g) => g.status === 'asked' || g.status === 'reused');
     const worst = worstFirst(grades.values());
@@ -302,7 +343,7 @@ export async function runDrill(text: string, ctx: VerbContext): Promise<VerbResu
       respondText(
         m(['id', id], ['gate', gate], ['goal', m(['gate', goalGrade], ['p', goalAnswer.p])], ['failing', failing], ['passing', passing]),
         mdlRecorded(request.mdl),
-        worst.length ? REDRILL_NEXT : sweepNext(id, gate, worst, graded, 'act on it'),
+        cutNext(plan.cutItems.size > 0, gate, worst.length ? REDRILL_NEXT : sweepNext(id, gate, worst, graded, 'act on it', [...grades.values()].filter((g) => g.status === 'skipped').length)),
         commonNotes(
           [...loaded.notes, ...notes, ...plan.splitNotes, ...reusedAges, ...(pre.value.created ? [createdNote(pre.value.state)] : []), ...(costEstimated ? [COST_ESTIMATED_NOTE] : [])],
           `${calls} call${calls === 1 ? '' : 's'} · ${plan.askedQuestions} question${plan.askedQuestions === 1 ? '' : 's'} · ${budget}`,
@@ -361,5 +402,7 @@ export async function runDrill(text: string, ctx: VerbContext): Promise<VerbResu
       ),
     };
   }
-  return runOneSubjectProof(ctx, loaded, request, parent.where, () => request.mak.parent!, cfg.reuse, cfg);
+  const at = currentWhere(ctx.paths, parent);
+  if (!at.ok) return changedStop(parent.id, at.error);
+  return runOneSubjectProof(ctx, loaded, request, at.where, () => request.mak.parent!, cfg.reuse, cfg);
 }

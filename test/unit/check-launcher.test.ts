@@ -27,7 +27,7 @@ describe('launcher/checksums.json checks [C-286]', () => {
   it('[C-286] the pin must list all six builds; a partial file names the missing ones and the runner that builds each', () => {
     expect(KEYS.sort()).toEqual(Object.keys(TARGETS).sort()); // the build script and the pin file agree on the set
     const partial = checksumsProblems(pin(KEYS.filter((k) => !k.startsWith('darwin-'))), '1.2.3', 'mvp-scale/mm3').join('\n');
-    expect(partial).toContain('no asset pinned for darwin-arm64 (built on macos-14), darwin-x64 (built on macos-15-intel)');
+    expect(partial).toContain('no asset pinned for darwin-arm64 (built on macos-15), darwin-x64 (built on macos-15-intel)');
     expect(partial).not.toContain('linux-x64 (built');
     expect(checksumsProblems(pin([...KEYS, 'linux-riscv64']), '1.2.3', 'mvp-scale/mm3').join('\n')).toContain('"linux-riscv64" is not one of');
   });

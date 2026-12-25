@@ -24,6 +24,7 @@ interface World {
   releases?: Array<{ tagName: string; isLatest?: boolean }>;
   tagTarget?: string;
   ci?: unknown[];
+  ciTotal?: number;
   openPrs?: Array<{ number: number; title?: string; isDraft?: boolean; statusCheckRollup?: unknown[] }>;
   log?: string;
 }
@@ -40,7 +41,13 @@ function fakeIo(w: World = {}): Io {
         if (w.tagTarget === '') throw new Error('not found');
         return `${w.tagTarget ?? HEAD}\n`;
       }
-      if (a[0] === 'api') return JSON.stringify(w.ci ?? [{ name: 'test', status: 'completed', conclusion: 'success' }]);
+      if (a[0] === 'api') { // as GitHub answers: a page at a time, 30 check runs unless per_page asks for more (at most 100)
+        const q = new URLSearchParams(a[1]!.split('?')[1] ?? '');
+        const all = w.ci ?? [{ name: 'test', status: 'completed', conclusion: 'success' }];
+        const size = Math.min(Number(q.get('per_page') ?? 30), 100);
+        const runs = all.slice((Number(q.get('page') ?? 1) - 1) * size).slice(0, size);
+        return JSON.stringify(a[a.indexOf('--jq') + 1]!.startsWith('[') ? runs : { total_count: w.ciTotal ?? all.length, check_runs: runs });
+      }
       return '';
     },
     git: (a) => {
@@ -164,7 +171,8 @@ describe('the nightly stage shows every step before it runs [C-277]', () => {
     expect(ceremonyStands(M, fakeIo({ refs: { fe932dc: base, [HEAD]: { ...base, 'docs/guide.md': 'new words', 'scripts/s.ts': 'x', 'package.json': JSON.stringify({ version: '0.1.3' }) } } }), ceremony(), HEAD)).toBeDefined();
     expect(ceremonyStands(M, fakeIo({ refs: { fe932dc: base, [HEAD]: { ...base, 'src/a.ts': 'changed' } } }), ceremony(), HEAD)).toBeUndefined();
     expect(ceremonyStands(M, fakeIo(), ceremony({ passed: false }), HEAD)).toBeUndefined();
-    expect(ceremonyStands(M, fakeIo(), ceremony({ version: '0.1.2-nightly.old' }), HEAD)).toBeUndefined();
+    expect(ceremonyStands(M, fakeIo(), ceremony({ version: '0.1.2' }), HEAD)).toBeDefined(); // an earlier version's evidence: what counts is that the tested code is the same
+    expect(ceremonyStands(M, fakeIo({ refs: { fe932dc: base, [HEAD]: { ...base, 'src/a.ts': 'changed' } } }), ceremony({ version: '0.1.2' }), HEAD)).toBeUndefined();
     expect(ceremonyStands(M, fakeIo(), ceremony({ version: '0.1.3-nightly.20261006.2210.g918365d' }), HEAD)).toBeDefined(); // built before the plain number was cut: same release
   });
   it('[C-277] checks still running, or failed, are named; skipped ones pass', () => {
@@ -202,6 +210,7 @@ describe('every nightly run ends with the state in three lines [C-277]', () => {
   });
   it('[C-277] a ceremony on an older build does not count for this one', () => {
     expect(statusLines(M, ceremony({ version: '0.1.2-nightly.old' }), NPM, true)[2]).toContain('NOT RUN');
+    expect(statusLines(M, ceremony({ version: '0.1.2' }), NPM, true, 'CER-0001')[3]).toContain('READY');
   });
 });
 
@@ -226,6 +235,14 @@ describe('"RELEASED" is only said when the branch, npm and CI show it [C-277]', 
     expect(bad({ ci: [{ name: 'test', status: 'completed', conclusion: 'failure' }] })).toEqual(['CI is green on that head']);
     expect(bad({ files: { ...FILES, 'package.json': JSON.stringify({ version: '0.1.4' }) } })).toEqual(["nightly's package.json says the same"]);
   });
+  it('[C-277] CI is read to the last check run: a red one past the first page is named, and a short read is refused', () => {
+    const ok = { name: 'quick', status: 'completed', conclusion: 'success' };
+    const red = { name: 'test', status: 'completed', conclusion: 'failure' };
+    const ci = (w: World) => verify(M, fakeIo(w)).find((c) => c.id === 'CI is green on that head')!;
+    expect(ci({ ci: [...Array(130).fill(ok), red] }).ok).toBe(false);
+    expect(ci({ ci: Array(130).fill(ok) })).toMatchObject({ ok: true, detail: '130 checks passed or skipped' });
+    expect(ci({ ci: [ok], ciTotal: 100 })).toMatchObject({ ok: false, detail: 'read 1 of 100 check runs' });
+  });
   it("[C-277] the changelog heading main rewrites does not make a clean copy look different, and the release notes are that version's section", () => {
     const nightlyLog = "# What's new\n\n## Unreleased: 0.1.3, on the nightly build\n\n- a line\n\n## v0.1.2\n\n- old\n";
     const mainLog = "# What's new\n\n## v0.1.3, 2026-10-07\n\n- a line\n\n## v0.1.2\n\n- old\n";
@@ -244,6 +261,10 @@ describe('the main stage: tested, certified, then one clean copy [C-277]', () =>
     expect(deadLinks(fakeIo(), 'origin/nightly', M.include)).toEqual([]);
     expect(deadLinks(fakeIo(), 'origin/nightly', ['README.md', 'src'])).toEqual(['README.md → docs/guide.md', 'README.md → AGENTS.md']);
   });
+  it('[C-277] a "!" entry takes files back out of a path list', () => {
+    const files = { ...FILES, 'src/pin.ts': 'x' };
+    expect(cleanLines(fakeIo({ files }), HEAD, ['src', '!src/pin.ts']).map((l) => l.split(' ')[1])).toEqual(['src/a.ts']);
+  });
   it('[C-277] research published to nightly under lab/ never reaches main, and release.json never lists lab', () => {
     const files = { ...FILES, 'lab/research/2026-10-07-x/README.md': 'notes', 'lab/research/2026-10-07-x/agent-reports/b.md': 'b' };
     const kept = cleanLines(fakeIo({ files }), 'origin/nightly', M.include).map((l) => l.split(' ')[1]!);
@@ -261,7 +282,9 @@ describe('the main stage: tested, certified, then one clean copy [C-277]', () =>
   it('[C-277] no ceremony, a failed one, or none on this build stops main with the command to run', () => {
     expect(states(ok({}, [trial('F')]).steps, /formal ceremony/u)).toBe('missing');
     expect(states(ok({}, [trial('F'), ...ceremony({ passed: false })]).steps, /it passed/u)).toBe('missing');
-    expect(states(ok({}, [trial('F'), ...ceremony({ version: '0.1.2-nightly.old' })]).steps, /formal ceremony/u)).toBe('missing');
+    const changed = { refs: { fe932dc: { ...FILES, 'src/a.ts': 'older code' }, [HEAD]: FILES, 'origin/main': {} } };
+    expect(states(ok(changed, [trial('F'), ...ceremony({ version: '0.1.2' })]).steps, /formal ceremony/u)).toBe('missing');
+    expect(states(ok({}, [trial('F'), ...ceremony({ version: '0.1.2' })]).steps, /formal ceremony/u)).toBe('done'); // the same tested code under an earlier number
   });
   it('[C-277] a failed ceremony the owner accepted in release.json passes the gate', () => {
     expect(states(ok({}, [trial('F'), ...ceremony({ passed: false })], { ...M, accept: ['CER-0001'] }).steps, /it passed/u)).toBe('done');
